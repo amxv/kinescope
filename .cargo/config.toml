@@ -1,0 +1,3 @@
+# ScreenCaptureKit records the microphone and separate audio tracks since macOS 15.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "15.0"

@@ -1,5 +1,7 @@
 //! Sleeps until the X server reports a change, then copies only what changed.
-use crate::analyze::{Analyzer, Change, Rect, SETTLE_SECONDS, TILE};
+use crate::analyze::{Analyzer, Rect, SETTLE_SECONDS};
+use crate::canvas::{Canvas, Pixels, merge};
+use crate::clip::Options;
 use anyhow::{Context, Result, bail};
 use std::os::fd::AsRawFd;
 use std::time::{Duration, Instant};
@@ -17,17 +19,19 @@ pub struct Update {
     pub pixels: Vec<u8>,
 }
 
+impl Update {
+    fn push(&mut self, tile: Rect, row: &[u8]) {
+        if self.tiles.last() != Some(&tile) {
+            self.tiles.push(tile);
+        }
+        self.pixels.extend_from_slice(row);
+    }
+}
+
 pub enum Message {
     Update(Update),
     /// The screen after it settled, as BGRX.
     Still { at: f64, pixels: Vec<u8> },
-}
-
-pub struct Limits {
-    pub seconds: Option<f64>,
-    pub until_still: Option<f64>,
-    pub max_fps: f64,
-    pub max_stills: usize,
 }
 
 struct Shm {
@@ -74,7 +78,6 @@ pub struct Screen {
     pub width: usize,
     pub height: usize,
     shm: Shm,
-    canvas: Vec<u8>,
     damage: u32,
     region: u32,
 }
@@ -97,7 +100,7 @@ impl Screen {
         conn.xfixes_create_region(region, &[])?;
         conn.damage_create(damage, root, ReportLevel::NON_EMPTY)?;
         conn.flush()?;
-        Ok(Self { conn, root, width, height, shm, canvas: vec![0; width * height * 4], damage, region })
+        Ok(Self { conn, root, width, height, shm, damage, region })
     }
 
     fn grab(&self, r: Rect) -> Result<()> {
@@ -107,84 +110,27 @@ impl Screen {
         Ok(())
     }
 
-    /// Takes the reported damage and returns it as rectangles on tile boundaries.
-    fn take_damage(&self) -> Result<Vec<Rect>> {
+    /// Takes the reported damage as rectangles that fit the canvas' tiles.
+    fn take_damage(&self, canvas: &Canvas) -> Result<Vec<Rect>> {
         self.conn.damage_subtract(self.damage, x11rb::NONE, self.region)?;
         let parts = self.conn.xfixes_fetch_region(self.region)?.reply()?.rectangles;
-        let mut out: Vec<Rect> = vec![];
-        for r in parts {
-            let x0 = (r.x.max(0) as usize).min(self.width) / TILE * TILE;
-            let y0 = (r.y.max(0) as usize).min(self.height) / TILE * TILE;
-            let x1 = (r.x as isize + r.width as isize).clamp(0, self.width as isize) as usize;
-            let y1 = (r.y as isize + r.height as isize).clamp(0, self.height as isize) as usize;
-            if x1 <= x0 || y1 <= y0 {
-                continue;
-            }
-            let (x1, y1) = (x1.next_multiple_of(TILE).min(self.width), y1.next_multiple_of(TILE).min(self.height));
-            out.push(Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
-        }
-        // Rounding to tiles makes neighbours overlap. Merge while it does not add much area.
-        let mut i = 0;
-        while i < out.len() {
-            let mut j = i + 1;
-            while j < out.len() {
-                let u = out[i].union(out[j]);
-                if u.w * u.h <= (out[i].w * out[i].h + out[j].w * out[j].h) * 5 / 4 || out.len() > 16 {
-                    out[i] = u;
-                    out.swap_remove(j);
-                    j = i + 1;
-                } else {
-                    j += 1;
-                }
-            }
-            i += 1;
-        }
+        let mut out: Vec<Rect> = parts.iter()
+            .filter_map(|r| canvas.tiles(r.x.into(), r.y.into(), r.width as isize, r.height as isize)).collect();
+        merge(&mut out);
         Ok(out)
     }
 
-    fn absorb(&mut self, r: Rect, analyzer: &Analyzer, update: &mut Update, changes: &mut Vec<Change>) {
-        let stride = self.width * 4;
-        let columns = self.width.div_ceil(TILE);
-        let source = self.shm.bytes();
-        for ty in (0..r.h).step_by(TILE) {
-            for tx in (0..r.w).step_by(TILE) {
-                let (w, h) = (TILE.min(r.w - tx) * 4, TILE.min(r.h - ty));
-                let from = |row: usize| (ty + row) * r.w * 4 + tx * 4;
-                let to = |row: usize| (r.y + ty + row) * stride + (r.x + tx) * 4;
-                if (0..h).all(|i| source[from(i)..from(i) + w] == self.canvas[to(i)..to(i) + w]) {
-                    continue;
-                }
-                let mut hash = 0u64;
-                for i in 0..h {
-                    let row = &source[from(i)..from(i) + w];
-                    self.canvas[to(i)..to(i) + w].copy_from_slice(row);
-                    update.pixels.extend_from_slice(row);
-                    hash = hash_row(hash, row);
-                }
-                let tile = (r.y + ty) / TILE * columns + (r.x + tx) / TILE;
-                update.tiles.push(Rect { x: r.x + tx, y: r.y + ty, w: w / 4, h });
-                changes.push(Change { tile, before: analyzer.hash(tile), after: hash });
-            }
-        }
-    }
-
     /// Runs until a limit or a signal ends it. `send` returns false when the receiver is gone.
-    pub fn run(mut self, limits: &Limits, stop: i32, mut ready: impl FnMut() -> Result<()>,
+    pub fn run(self, limits: &Options, stop: i32, mut ready: impl FnMut() -> Result<()>,
                mut send: impl FnMut(Message) -> bool) -> Result<(Analyzer, f64)> {
         let full = Rect { x: 0, y: 0, w: self.width, h: self.height };
-        let tiles = self.width.div_ceil(TILE) * self.height.div_ceil(TILE);
-        // An impossible hash, so the first frame counts as new everywhere.
-        let blank = Analyzer::new(self.width, self.height, vec![u64::MAX; tiles]);
-        self.take_damage()?;
+        self.conn.damage_subtract(self.damage, x11rb::NONE, x11rb::NONE)?;
         self.grab(full)?;
-        self.canvas.iter_mut().zip(self.shm.bytes()).for_each(|(c, s)| *c = !s);
         let start = Instant::now();
-        let mut first = Update { at: 0.0, tiles: vec![], pixels: Vec::with_capacity(self.canvas.len()) };
+        let mut first = Update { at: 0.0, tiles: vec![], pixels: Vec::with_capacity(self.shm.len) };
+        let source = Pixels { data: self.shm.bytes(), stride: self.width * 4, x: 0, y: 0 };
+        let (mut canvas, mut analyzer) = Canvas::start(self.width, self.height, source, |r, row| first.push(r, row));
         let mut changes = vec![];
-        self.absorb(full, &blank, &mut first, &mut changes);
-        let mut hashes = vec![0; tiles];
-        changes.iter().for_each(|c| hashes[c.tile] = c.after);
-        let mut analyzer = Analyzer::new(self.width, self.height, hashes);
         send(Message::Update(first));
         ready()?;
 
@@ -211,9 +157,10 @@ impl Screen {
                 last_grab = Some(now);
                 let mut update = Update { at: (now - start).as_secs_f64(), tiles: vec![], pixels: vec![] };
                 changes.clear();
-                for r in self.take_damage()? {
+                for r in self.take_damage(&canvas)? {
                     self.grab(r)?;
-                    self.absorb(r, &analyzer, &mut update, &mut changes);
+                    let source = Pixels { data: self.shm.bytes(), stride: r.w * 4, x: r.x, y: r.y };
+                    canvas.absorb(r, source, &analyzer, &mut changes, |r, row| update.push(r, row));
                 }
                 if !changes.is_empty() {
                     analyzer.push(update.at, &changes);
@@ -229,7 +176,7 @@ impl Screen {
                 unsettled = false;
                 if stills < limits.max_stills {
                     stills += 1;
-                    send(Message::Still { at: (last_change - start).as_secs_f64(), pixels: self.canvas.clone() });
+                    send(Message::Still { at: (last_change - start).as_secs_f64(), pixels: canvas.pixels.clone() });
                 }
             }
             let wake = [
@@ -261,12 +208,4 @@ fn wait(server: i32, stop: i32, wake: Option<Instant>) -> Result<bool> {
         }
     }
     Ok(got > 0 && fds[1].revents != 0)
-}
-
-fn hash_row(mut hash: u64, row: &[u8]) -> u64 {
-    for part in row.chunks_exact(8) {
-        let word = u64::from_le_bytes(part.try_into().unwrap());
-        hash = (hash.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
-    }
-    hash
 }

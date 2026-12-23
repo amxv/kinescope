@@ -1,0 +1,29 @@
+# boatparty project configuration. Check this file in.
+# `boatparty config show --resolved --origin` prints the effective
+# configuration and where each value comes from.
+version = 1
+
+[project]
+name = "kinescope"
+presets = ["rust"]
+
+[commands]
+test = "cargo test --locked"
+check = "just check"
+accuracy = "just accuracy"
+mac = "just build-macos"
+
+[[ensure]]
+# nasm for openh264's fast code, clang and llvm-ar for macOS cross-compiles,
+# and a virtual display for the live Linux capture tests.
+name = "system-packages"
+check = '''
+command -v just >/dev/null && command -v nasm >/dev/null && command -v clang >/dev/null \
+  && command -v llvm-ar >/dev/null && command -v xvfb-run >/dev/null && command -v ffmpeg >/dev/null
+'''
+run = '''
+set -e
+sudo apt-get update -qq
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+  just nasm clang llvm xvfb xauth ffmpeg python3
+'''

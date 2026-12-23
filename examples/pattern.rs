@@ -1,5 +1,6 @@
 //! Draws known events on $DISPLAY and prints them, as the truth to test kine against.
 //! pattern flash COUNT MS | move SECONDS STEP | caret SECONDS | full SECONDS
+#![cfg(not(target_os = "macos"))]
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::*;
@@ -71,7 +72,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 i += 1;
                 let begin = Instant::now();
                 for row in 0..h / 20 {
-                    conn.change_gc(gc, &ChangeGCAux::new().foreground((i * 3 + u32::from(row) * 7) * 0x010203 & 0xffffff))?;
+                    conn.change_gc(gc, &ChangeGCAux::new().foreground(((i * 3 + u32::from(row) * 7) * 0x010203) & 0xffffff))?;
                     conn.poly_fill_rectangle(win, gc, &[Rectangle { x: 0, y: (row * 20) as i16, width: w, height: 20 }])?;
                 }
                 conn.sync()?;

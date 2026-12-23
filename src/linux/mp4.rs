@@ -57,7 +57,7 @@ impl Writer {
         Ok(())
     }
 
-    pub fn finish(mut self, seconds: f64) -> Result<u64> {
+    pub fn finish(mut self, seconds: f64) -> Result<()> {
         if self.samples.is_empty() || self.sps.len() < 4 {
             bail!("no frame was encoded");
         }
@@ -69,7 +69,7 @@ impl Writer {
         self.out.seek(SeekFrom::Start(32))?;
         self.out.write_all(&(self.bytes + 16).to_be_bytes())?;
         self.out.flush()?;
-        Ok(DATA_START + self.bytes + moov.len() as u64)
+        Ok(())
     }
 
     fn moov(&self, duration: u32) -> Vec<u8> {
@@ -90,7 +90,7 @@ impl Writer {
         avcc.push(1);
         avcc.extend((self.pps.len() as u16).to_be_bytes());
         avcc.extend(&self.pps);
-        let mut avc1 = words(&[0, 1, 0, 0, 0, 0, w << 16 | h, 0x48_0000, 0x48_0000, 0, 1 << 16]);
+        let mut avc1 = words(&[0, 1, 0, 0, 0, 0, (w << 16) | h, 0x48_0000, 0x48_0000, 0, 1 << 16]);
         avc1.extend([0; 30]);
         avc1.extend([0, 0x18, 0xff, 0xff]);
         avc1.extend(boxed(b"avcC", &[avcc]));

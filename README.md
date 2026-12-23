@@ -2,11 +2,13 @@
 
 Record a screen so an agent can check its own work: what changed, when, where, and whether anything flickered.
 
-This is a prototype. It records X11 displays on Linux, including virtual ones.
+This is a prototype. It records Mac displays, and X11 displays on Linux, including virtual ones.
 
 ```sh
+kine displays                          # what can be recorded
 kine record clip --seconds 10          # video.mp4, timeline.json and a still each time the screen settles
 kine record clip --until-still 2       # stop once nothing has changed for 2 seconds
+kine record clip --system-audio --microphone   # with sound, on a Mac
 kine record clip --events              # print `ready` before and `complete` after, stop with Ctrl-C
 kine show clip                         # what happened, on one timeline
 kine frame clip --at 4.08 flash.png    # one moment as a picture
@@ -16,11 +18,13 @@ kine assert clip --settles-within 0.4
 
 ## How it works
 
-kine sleeps until the X server reports damage, copies only the damaged area, compares it in tiles of 16 by 16 pixels and encodes a frame only if something really changed. A screen that stands still costs nothing, and frame times are the real ones.
+kine sleeps until the system reports a change, reads only the changed area, compares it in tiles of 16 by 16 pixels and saves a frame only if something really changed. Frame times are the real ones.
 
-A flicker is a connected region that changes and returns to exactly what it was, all at once, within 120 ms.
+- **Linux** (`src/linux`): X11 damage reports, shared memory and openh264 in software.
+- **Mac** (`src/macos`): ScreenCaptureKit, which names the changed areas, and the hardware encoder. System audio and the microphone are separate tracks. The pointer is left out of the picture, because it would count as a change everywhere it goes.
+- **Shared**: `canvas.rs` compares tiles, `analyze.rs` decides what happened and `clip.rs` defines `timeline.json`, the format every recorder writes. `started_at` in it is Unix time, to line a clip up with logs.
 
-`timeline.json` is the format other recorders should share. `started_at` is Unix time, to line a clip up with logs.
+A flicker is a group of tiles that change and return to exactly what they were within 150 ms. `analyze.rs` rules out what looks the same but is movement: things that slide, jump or scroll. Constant small animations, such as drifting dots, are counted in `animated` and not listed, unless something stands out from them.
 
 ## Measured
 
@@ -35,22 +39,41 @@ A flicker is a connected region that changes and returns to exactly what it was,
 
 Peak memory was 32 to 64 MB, against 71 to 77 MB. The two encoders do not use the same quality setting, so file sizes are not a fair comparison.
 
-Flicker detection found 240 of 240 flashes of 4 to 100 ms on a still screen, and 8 of 8 in Chrome beside streaming text. Lengths under one frame are reported as up to 17 ms.
+Flicker detection, with flashes at known times:
 
-Repeat both under Xvfb with `bench/accuracy.py` and `bench/compare.py` (which needs `FFMPEG=/path/to/ffmpeg`).
+| Scene | Found | False |
+|---|---|---|
+| Linux: still screen, 4 to 100 ms | 240 of 240 | 0 |
+| Linux: touching streaming text, 17 to 100 ms | 159 of 160 | 0 |
+| Linux: over 90 drifting dots, 17 to 100 ms | 160 of 160 | 5 |
+| Linux: scrolling at four speeds, no flashes | | 0 |
+| Mac in normal use, two displays, 33 to 100 ms | 180 of 180 | not known |
+| Mac in normal use, two displays, 17 ms | 57 of 60 | not known |
+
+On a Mac in use nobody knows how much really flickered, so what it reported beside the test flashes was not scored.
+
+On an M1 MacBook Air, recording took 8 to 12 percent of one core on a mostly quiet 2880 by 1800 display and about 40 percent on a 1920 by 1080 display with a constant animation, and 50 MB of memory. Sound and picture were within about 50 ms.
+
+Repeat the Linux scores with `boatparty run accuracy`, and the comparison under Xvfb with `bench/compare.py`, which needs `FFMPEG=/path/to/ffmpeg`.
 
 ## Known limits
 
-- A small object that jumps slightly further than its own width every frame can be reported as flicker.
-- Full-screen motion costs more than ffmpeg. The time goes into software encoding.
-- The pointer is not drawn.
-- No macOS, Wayland, audio, single windows or zooms yet.
-- If kine is killed with SIGKILL, the video is not finished and cannot be read.
+- Full-screen motion on Linux costs more than ffmpeg. The time goes into software encoding.
+- The pointer is not drawn, and there are no zooms, single windows, Wayland or Windows yet. Audio is recorded only on a Mac.
+- Clicks are noted only if the app that runs kine may already listen to input. kine never asks. This has not been tried yet.
+- A recording that is killed keeps its video on a Mac, except the last seconds, but has no timeline. On Linux it cannot be read.
+- `kine frame` reads clips on the system that recorded them. Stills and `timeline.json` can be read anywhere.
+- An app that contains kine lends it its screen recording permission, also when another program starts it. Such an app must make sure that only it can.
 
 ## Build
 
-`nasm` must be on the PATH. Without it the encoder builds without its fast code and says nothing.
+Compile on the boatparty sandbox, not on a Mac:
 
 ```sh
-cargo build --release
+boatparty run check
+scripts/send-macos-sdk.sh        # once per sandbox
+boatparty run mac
+mkdir -p target/mac && boatparty fetch target/aarch64-apple-darwin/release/kine target/mac/
 ```
+
+`nasm` must be on the PATH for the Linux build. Without it the encoder builds without its fast code and says nothing.

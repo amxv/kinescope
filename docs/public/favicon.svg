@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="kinescope">
+  <path d="M9 12C24 9.500 40 9.500 55 12C58 12.500 59 14 59.400 17C61 27 61 37 59.400 47C59 50 58 51.500 55 52C40 54.500 24 54.500 9 52C6 51.500 5 50 4.600 47C3 37 3 27 4.600 17C5 14 6 12.500 9 12Z" fill="#fff" stroke="#111" stroke-width="4"/>
+  <path d="M34 20h14v14H34z" fill="#ff5a1f"/>
+</svg>

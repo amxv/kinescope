@@ -46,7 +46,7 @@ impl Machine {
                 .success()
         );
         fs::copy(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/install.sh"),
+            concat!(env!("CARGO_MANIFEST_DIR"), "/docs/public/install.sh"),
             release.join("install.sh"),
         )
         .unwrap();

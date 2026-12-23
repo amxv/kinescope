@@ -35,3 +35,9 @@ build-macos *args:
 # Build the release archives and their checksums into dist/.
 package:
     scripts/package.sh
+
+docs-dev:
+    cd docs && bun run dev
+
+docs-check:
+    cd docs && bun run test:vercel && bun run check && bun run build

@@ -1,4 +1,9 @@
-# The clip format
+---
+title: Clip format
+description: The files in a clip and every field of its timeline.
+order: 9
+category: Reference
+---
 
 A clip is a folder. `kine record` creates it, and any program may read it.
 
@@ -44,6 +49,31 @@ An app that starts kine can add what it knows. `kine show` puts it on the same t
 }
 ```
 
-## Events
+## An example
 
-With `--events`, `kine record` prints one JSON object per line. `ready` comes when the first frame is in, `complete` when the clip can be read. Both have the folder in `clip`. An error goes to stderr with exit status 1, and leaves no folder behind.
+The `timeline.json` of the recording in the [quickstart](/docs/quickstart), with rounded times:
+
+```json
+{
+  "version": 1,
+  "started_at": 1798027278.119,
+  "seconds": 2.374,
+  "width": 1280,
+  "height": 800,
+  "scale": 1.0,
+  "frames": 4,
+  "merged_frames": 0,
+  "video_bytes": 43007,
+  "audio": [],
+  "cpu_seconds": 0.078,
+  "activities": [
+    { "start": 0.555, "end": 0.873, "frames": 3, "area": { "x": 160, "y": 0, "w": 944, "h": 720 } }
+  ],
+  "flickers": [
+    { "at": 0.833, "seconds": 0.040, "area": { "x": 768, "y": 64, "w": 288, "h": 320 } }
+  ],
+  "animated": 0,
+  "stills": [{ "at": 0.873, "path": "stills/000.873.png" }],
+  "clicks": []
+}
+```

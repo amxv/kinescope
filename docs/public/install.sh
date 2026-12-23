@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs kine from its GitHub releases, or replaces an older one.
 #
-#   curl -fsSL https://github.com/amxv/kinescope/releases/latest/download/install.sh | sh
+#   curl -fsSL https://kinescope.ashray.xyz/install.sh | sh
 #
 #   --version X.Y.Z   a certain release instead of the latest
 #   --dir DIR         where to put kine, ~/.local/bin by default

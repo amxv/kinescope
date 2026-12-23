@@ -39,7 +39,7 @@ Compare with ffmpeg under Xvfb, one scene or all:
 FFMPEG=/path/to/ffmpeg xvfb-run -a -s "-screen 0 1280x800x24" python3 bench/compare.py idle
 ```
 
-Then put the numbers into `bench/charts.py`, which draws the pictures in the README, and into the table there.
+Then put the numbers into `docs/src/data/measurements.ts`, from which the home page draws its charts, and into `docs/src/content/docs/measurements.md`.
 
 ### Mac binary
 
@@ -59,15 +59,28 @@ After a change of `Cargo.lock` or the toolchain, run `boatparty run --sh 'just l
 
 To release, follow `.agents/skills/release/SKILL.md`.
 
+### Site
+
+`docs/` is an Astro and [ZueDocs](https://github.com/amxv/zuedocs) site, served at kinescope.ashray.xyz.
+
+```sh
+just docs-dev                    # after `cd docs && bun install`
+just docs-check                  # types, deployment rules, and a build that checks every link
+```
+
+A push to main that changes `docs/`, `skills/` or `CHANGELOG.md` deploys it through `.github/workflows/docs.yml`. Vercel deploys nothing by itself.
+
+The screen on the home page (`docs/src/landing/`) is a real little app with a real bug, and `recorder.ts` finds it with a small copy of kine's idea. After a change there, record the page with kine too: it must still find that flicker. Nothing else may move over the menu, or it won't.
+
 ## Layout
 
 - `src/main.rs`: arguments, and the text and exit statuses of every command.
 - `src/clip.rs`: `timeline.json`, which every recorder writes, and `notes.json`, which an app that starts kine may add.
 - `src/canvas.rs`: the last picture, and which tiles of a new one differ from it.
 - `src/analyze.rs`: decides what happened. The only definition of an activity and of a flicker.
-- `src/update.rs`: `upgrade` and `auto-update`. `scripts/install.sh` does the installing, for both the first time and an upgrade, and every release carries its own copy.
+- `src/update.rs`: `upgrade` and `auto-update`. `docs/public/install.sh` does the installing, for both the first time and an upgrade. The site serves it, and every release carries its own copy.
 - `src/picture.rs`: PNG files and contact sheets.
-- `docs/clip-format.md`: the clip format for people who read clips.
+- `docs/src/content/docs/`: the documentation, with the clip format in `clip-format.md` and every option in `commands.md`.
 - `skills/kinescope/`: what we teach agents that use kine. It is in every release.
 - `src/linux/`: X11 damage reports and shared memory, openh264 in software, and our own MP4 writer.
 - `src/macos/`: ScreenCaptureKit and AVFoundation. `stream.rs` receives frames and sound, `movie.rs` writes and reads the video, `clicks.rs` listens for clicks and `guard.rs` decides who may record.
@@ -76,7 +89,7 @@ To release, follow `.agents/skills/release/SKILL.md`.
 
 - A quiet screen costs nothing. Wait for the system to report a change and never poll the picture.
 - `ready` is printed once the first frame is in. What happens after it is in the clip.
-- `docs/clip-format.md` describes every field. Raise `version` in the timeline only when a field goes away or changes its meaning.
+- `clip-format.md` in the docs describes every field. Raise `version` in the timeline only when a field goes away or changes its meaning.
 - steno reads `timeline.json`, the `ready` and `complete` events and the arguments in its `ScreenRecorder.swift`. Change them together.
 - A kine inside an app records only when that app started it. macOS lends an app's screen recording permission to every program in its bundle, so without `guard.rs` any program could record through steno.
 - kine never triggers a permission prompt except the one for screen recording, and the microphone's when asked to record it.

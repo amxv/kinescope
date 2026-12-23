@@ -1,0 +1,59 @@
+---
+// A page of its own instead of ZueDocs' BaseLayout, which brings the styles and fonts of the docs.
+// It is always light. The accent that ZueDocs reads from the built page stays the same.
+import "@fontsource-variable/jost/index.css";
+import "@fontsource-variable/red-hat-mono/index.css";
+import jost from "@fontsource-variable/jost/files/jost-latin-wght-normal.woff2?url";
+import { siteConfig } from "../data/docs";
+import "./landing.css";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site).toString();
+const image = new URL("/home-card.png", Astro.site).toString();
+---
+
+<!doctype html>
+<html lang="en" style={`color-scheme:light;--site-accent:${siteConfig.accentColor};--site-accent-dark:${siteConfig.accentColorDark}`}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:site_name" content={siteConfig.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={title} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap.xml" />
+    <link rel="preload" href={jost} as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the page</a>
+    <header class="top wrap">
+      <a class="top__name" href="/">kinescope</a>
+      <a href="/docs">Docs</a>
+      <a class="top__wide" href="/docs/agents">For agents</a>
+      <a href={siteConfig.repoUrl}>GitHub</a>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+      <clipPath id="tube" clipPathUnits="objectBoundingBox">
+        <path d="M.055.024C.3.003.7.003.945.024C.976.027.985.04.988.075C.9995.3.9995.7.988.925C.985.96.976.973.945.976C.7.997.3.997.055.976C.024.973.015.96.012.925C.0005.7.0005.3.012.075C.015.04.024.027.055.024Z" />
+      </clipPath>
+    </svg>
+  </body>
+</html>

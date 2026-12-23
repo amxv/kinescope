@@ -1,0 +1,139 @@
+---
+import { install, siteConfig } from "../data/docs";
+import Charts from "../landing/Charts.astro";
+import Copy from "../landing/Copy.astro";
+import LandingLayout from "../landing/LandingLayout.astro";
+---
+
+<LandingLayout
+  title="kinescope: a screen recorder for coding agents"
+  description="Bugs happen between the screenshots. kinescope records a screen and tells your coding agent what changed, when, where, and whether anything flickered."
+>
+  <section class="hero wrap" data-recording>
+    <h1>Bugs happen between the screenshots.</h1>
+    <div class="hero__say">
+      <p>
+        kinescope records the screen while your coding agent works, and tells it what changed,
+        when, where, and what flickered.
+      </p>
+      <Copy text={install} />
+    </div>
+    <div class="tube">
+      <div class="tube__glass">
+        <canvas data-screen width="1280" height="800" role="img" aria-label="A small notes app with an options menu"></canvas>
+      </div>
+    </div>
+    <div class="controls">
+      <button type="button" data-menu disabled>Open the menu</button>
+      <button type="button" data-type disabled>Type a letter</button>
+      <p data-said role="status">This menu has a bug. Open it and look closely.</p>
+    </div>
+  </section>
+
+  <div class="film" tabindex="0" role="region" aria-label="The film: one frame for each change on the screen">
+    <ol data-film></ol>
+  </div>
+  <div class="tally wrap">
+    <p>The film moves on only when something changes: <b data-kept>7</b> frames.</p>
+    <p class="soft">At 60 fps it would be <b data-grabbed>294</b>.</p>
+  </div>
+
+  <section class="wrap" aria-labelledby="log-title">
+    <div class="head">
+      <h2 id="log-title">It says where to look.</h2>
+      <div>
+        <p>
+          Two screenshots of that menu look fine. <code>kine show</code> prints what happened in
+          between, so an agent can go straight to the moment that matters.
+        </p>
+      </div>
+    </div>
+    <div class="log plain" role="log" aria-label="What the recorder wrote down">
+      <p class="soft">$ kine show clip</p>
+      <ol data-log></ol>
+    </div>
+    <p class="fine">
+      Your browser records the screen above with a small copy of the idea. The real kine,
+      pointed at this page, <a href="/docs/quickstart#3-see-what-happened">finds the same flicker</a>.
+    </p>
+  </section>
+
+  <section class="wrap" aria-labelledby="cost-title">
+    <div class="head">
+      <h2 id="cost-title">When nothing happens, it does nothing.</h2>
+      <div>
+        <p>
+          Most recorders copy the whole screen 60 times a second. kine sleeps until the system
+          reports a change, and reads only that part.
+        </p>
+      </div>
+    </div>
+    <div class="plain">
+      <Charts />
+      <p class="fine">
+        For full-screen video, use ffmpeg. Measured on a small Linux laptop, ffmpeg at 60 fps with
+        its fastest preset. <a href="/docs/measurements">All numbers</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="agents-title">
+    <div class="head">
+      <h2 id="agents-title">Your agent can test for it.</h2>
+      <div>
+        <p>
+          kine says when it is ready, stops when the screen has settled, and answers with an exit
+          status. A skill that teaches agents to use it is included.
+        </p>
+        <p><a href="/docs/agents">How agents use kine</a></p>
+      </div>
+    </div>
+    <pre class="plain" tabindex="0" aria-label="An agent records a menu and checks it"><code>{`$ kine record clip --until-still 1
+$ kine assert clip --no-flicker
+`}<span class="is-found">flicker at 1.471s for 33 ms</span></code></pre>
+  </section>
+
+  <section class="wrap" aria-labelledby="flicker-title">
+    <div class="head">
+      <h2 id="flicker-title">It knows a flash from a busy screen.</h2>
+      <div>
+        <p>
+          Streaming text and scrolling lists change all the time, and none of that is a bug. This is
+          how many short flashes kine found, at times that were known.
+        </p>
+      </div>
+    </div>
+    <dl class="facts plain">
+      <div><dt>On a still screen, from 4 ms</dt><dd>240 of 240, no false alarm</dd></div>
+      <div><dt>Beside streaming text</dt><dd>159 of 160, no false alarm</dd></div>
+      <div><dt>Over drifting dots</dt><dd>160 of 160, 5 false alarms</dd></div>
+      <div><dt>While a page scrolls</dt><dd>No flashes to find, no false alarm</dd></div>
+    </dl>
+  </section>
+
+  <section class="get wrap" id="install" aria-labelledby="install-title">
+    <h2 id="install-title">Get kine.</h2>
+    <Copy text={install} />
+    <p>
+      For Macs with Apple silicon and Linux with X11. Free and open source. Your recordings stay on
+      your computer. <a href="/docs/quickstart">Make a first recording</a>
+    </p>
+  </section>
+
+  <footer class="end wrap">
+    <p>
+      Before videotape, live television was saved by pointing a film camera at a monitor. The result
+      was called a kinescope, or kine.
+    </p>
+    <nav aria-label="More">
+      <a href="/docs">Docs</a>
+      <a href="/changelog">Changelog</a>
+      <a href={siteConfig.repoUrl}>GitHub</a>
+      <a href="https://steno.ashray.xyz">steno, which uses kine</a>
+    </nav>
+  </footer>
+</LandingLayout>
+
+<script>
+  import "../landing/screen";
+</script>

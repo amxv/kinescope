@@ -21,7 +21,7 @@ for target in aarch64-apple-darwin x86_64-unknown-linux-gnu; do
   boatparty fetch "dist/kinescope-$target.tar.gz" dist/
   boatparty fetch "dist/kinescope-$target.tar.gz.sha256" dist/
 done
-cp scripts/install.sh dist/
+cp docs/public/install.sh dist/
 (cd dist && shasum --algorithm 256 --check ./*.sha256)
 mac="$(mktemp -d)"
 trap 'rm -r "$mac"' EXIT

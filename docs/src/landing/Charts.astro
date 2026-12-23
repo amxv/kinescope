@@ -1,0 +1,48 @@
+---
+import { caret, loads } from "../data/measurements";
+
+const strips = [
+  { who: "kine", screen: "Nothing happens", times: [0], width: 2.4 },
+  { who: "kine", screen: "A caret blinks", times: caret, width: 2.4 },
+  { who: "ffmpeg", screen: "Either of them", times: Array.from({ length: 600 }, (_, i) => i / 60), width: 0.9 }
+];
+const most = 116;
+---
+
+<figure class="chart">
+  <figcaption>
+    <h3>Frames stored in 10 seconds</h3>
+    <p class="soft">Each line is one frame</p>
+  </figcaption>
+  <dl class="rows">
+    {strips.map(({ who, screen, times, width }) => (
+      <div class:list={[who !== "kine" && "is-other"]}>
+        <dt><b>{who}</b><span>{screen}</span></dt>
+        <dd>
+          <svg viewBox="0 0 1000 40" preserveAspectRatio="none" stroke-width={width} aria-hidden="true">
+            <path d={times.map((t) => `M${(t * 99.7 + width / 2).toFixed(2)} 0V40`).join("")} />
+          </svg>
+        </dd>
+        <dd class="value">{times.length}</dd>
+      </div>
+    ))}
+  </dl>
+</figure>
+
+<figure class="chart">
+  <figcaption>
+    <h3>Processor time while recording</h3>
+    <p class="soft">Percent of one core</p>
+  </figcaption>
+  <dl class="rows bars">
+    {loads.map(({ screen, kine, ffmpeg60 }) => (
+      <div>
+        <dt>{screen}</dt>
+        <dd>
+          <p><i style={`width:${(kine.cpu / most) * 100}%`} />{kine.cpu.toFixed(1)} kine</p>
+          <p class="is-other"><i style={`width:${(ffmpeg60.cpu / most) * 100}%`} />{ffmpeg60.cpu.toFixed(1)} ffmpeg</p>
+        </dd>
+      </div>
+    ))}
+  </dl>
+</figure>

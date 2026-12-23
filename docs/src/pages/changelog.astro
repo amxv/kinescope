@@ -1,0 +1,24 @@
+---
+import { Content } from "../../../CHANGELOG.md";
+import BaseLayout from "zuedocs/layouts/BaseLayout.astro";
+import { primaryNav, siteConfig } from "../data/docs";
+---
+
+<BaseLayout
+  title="Changelog | kinescope"
+  description="What is new in each version of kinescope."
+  siteConfig={siteConfig}
+  primaryNav={primaryNav}
+  type="article"
+>
+  <article class="shell docs-copy" data-pagefind-body>
+    <Content />
+  </article>
+</BaseLayout>
+
+<style>
+  article {
+    max-width: 75ch;
+    padding-block: 3rem;
+  }
+</style>

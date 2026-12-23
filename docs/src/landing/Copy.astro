@@ -1,0 +1,25 @@
+---
+// Text with a button that copies it. Without scripts there is no button.
+interface Props {
+  text: string;
+  /** Shown instead of a long text. */
+  label?: string;
+}
+const { text, label } = Astro.props;
+---
+
+<div class="copy">
+  <code>{label ?? text}</code>
+  <button type="button" data-copy={text} hidden>Copy</button>
+</div>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(button.dataset.copy!);
+      button.textContent = "Copied";
+      setTimeout(() => { button.textContent = "Copy"; }, 1600);
+    });
+  }
+</script>

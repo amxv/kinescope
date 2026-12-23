@@ -3,3 +3,7 @@
 /bench/out
 __pycache__/
 .DS_Store
+node_modules/
+/docs/dist
+/docs/.astro
+.vercel/

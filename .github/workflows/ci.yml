@@ -42,3 +42,25 @@ jobs:
 
       - name: Record a virtual display
         run: just smoke
+
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Rust 1.100.1
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --locked
+
+      # Runners have no permission to record, so this proves only that it builds and starts.
+      - name: Build
+        run: cargo build --locked --release && target/release/kine --version

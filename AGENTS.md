@@ -12,7 +12,7 @@ just check                       # format, clippy for Linux and macOS, unit test
 just smoke                       # Linux: records a virtual display once
 ```
 
-Linux also needs a C++ compiler, `nasm` and Xvfb: `sudo apt install build-essential just nasm xvfb`. A Mac needs the Xcode command line tools. CI runs `check` and `smoke` on Ubuntu.
+Linux also needs a C++ compiler, `nasm` and Xvfb: `sudo apt install build-essential just nasm xvfb`. A Mac needs the Xcode command line tools. CI runs `check` and `smoke` on Ubuntu, and the unit tests and a build on a Mac.
 
 ### On the maintainer's machines
 

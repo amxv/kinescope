@@ -4,7 +4,9 @@
 
 The first public version. It records and reads clips exactly as 0.1.0 does.
 
-- Build from source with plain Cargo on Linux and on a Mac. `AGENTS.md` lists what each system needs.
+- Install with one command, see the README.
+- Install the latest version over the current one with `kine upgrade`, or only look for it with `--check`.
+- Turn on daily updates with `kine auto-update on`. They are off unless you do. A kine that belongs to an app is updated with that app.
 
 ## 0.1.0 (2026-12-23)
 

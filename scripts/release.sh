@@ -21,6 +21,7 @@ for target in aarch64-apple-darwin x86_64-unknown-linux-gnu; do
   boatparty fetch "dist/kinescope-$target.tar.gz" dist/
   boatparty fetch "dist/kinescope-$target.tar.gz.sha256" dist/
 done
+cp scripts/install.sh dist/
 (cd dist && shasum --algorithm 256 --check ./*.sha256)
 mac="$(mktemp -d)"
 trap 'rm -r "$mac"' EXIT
@@ -28,3 +29,6 @@ tar -C "$mac" -xzf dist/kinescope-aarch64-apple-darwin.tar.gz
 [[ "$("$mac/kinescope-aarch64-apple-darwin/kine" --version)" == "kine $version" ]] || stop "The Mac program does not run."
 
 gh release create "$tag" dist/* --target "$(git rev-parse HEAD)" --title "$tag" --notes "$notes"
+
+# As someone new would get it.
+curl -fsSL "https://github.com/amxv/kinescope/releases/download/$tag/install.sh" | sh -s -- --version "$version" --dir "$mac/installed"

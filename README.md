@@ -13,7 +13,7 @@ Agents see code and still pictures. They miss what happens between two screensho
 - **A quiet screen costs almost nothing.** It waits until the system reports a change instead of grabbing the whole screen many times a second.
 - **It finds single-frame flickers**, also beside streaming text or an animation.
 - **Clips are plain folders** with an MP4, PNG stills and [JSON](docs/clip-format.md) that any tool can read.
-- **It is one small program.** It needs no ffmpeg, no browser and no account, and sends nothing anywhere.
+- **It is one small program.** It needs no ffmpeg, no browser and no account, and never sends your recordings anywhere.
 
 The name comes from the first screen recordings. Before videotape, live television was saved by pointing a film camera at a monitor, and the result was called a kinescope, or kine.
 
@@ -22,14 +22,25 @@ The name comes from the first screen recordings. Before videotape, live televisi
 
 ## Install
 
-Download the archive for your system from the [releases](https://github.com/amxv/kinescope/releases), unpack it and put `kine` on your PATH.
+```sh
+curl -fsSL https://github.com/amxv/kinescope/releases/latest/download/install.sh | sh
+```
+
+This checks the download and puts `kine` in `~/.local/bin`. Add `| sh -s -- --dir /some/folder` to choose another place.
 
 | System | Needs |
 |---|---|
 | Mac with Apple silicon | macOS 15 or later. Allow the app you run `kine` in under System Settings, Privacy & Security, Screen & System Audio Recording. |
 | Linux, x86-64 | An X11 display with the DAMAGE extension, such as Xvfb, and glibc 2.39 or later |
 
-The Mac program is not notarized. If macOS refuses to open it, run `xattr -d com.apple.quarantine kine`.
+To stay up to date:
+
+```sh
+kine upgrade             # install the latest version, or only look with --check
+kine auto-update on      # do that once a day. Off unless you turn it on
+```
+
+You can also unpack an archive from the [releases](https://github.com/amxv/kinescope/releases) yourself. The Mac program is not notarized, so macOS blocks a copy that a browser downloaded until you run `xattr -d com.apple.quarantine kine`.
 
 ## Use
 
@@ -82,16 +93,41 @@ A flicker is a group of tiles that change and return to exactly what they were w
 
 ## Measurements
 
-CPU in percent of one core, for a virtual display of 1280 by 800 on an Intel Skylake-U laptop without a usable GPU, 10 seconds each:
+Most screen recorders grab the whole screen many times a second, whether or not anything happened. An app that an agent checks is quiet most of the time, and there kine has next to nothing to do.
 
-| Screen | kine | ffmpeg 60 fps, ultrafast | ffmpeg 30 fps, ultrafast |
-|---|---|---|---|
-| Idle | 0.3 | 63.8 | 31.7 |
-| Blinking caret | 1.5 | 63.9 | 31.8 |
-| Small moving square, 60 fps | 20.2 | 63.9 | 32.3 |
-| Every pixel changing, 60 fps | 107.6 | 78.7 | 40.7 |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/frames-dark.svg">
+  <img src="docs/images/frames-light.svg" alt="Frames stored in 10 seconds: kine stores 1 of an idle screen and 21 of a blinking caret, ffmpeg stores 600 of either." width="800">
+</picture>
 
-Peak memory was 32 to 64 MB, against 71 to 77 MB. The encoders do not use the same quality setting, so file sizes would not be a fair comparison.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cpu-dark.svg">
+  <img src="docs/images/cpu-light.svg" alt="Processor time in percent of one core, kine against ffmpeg: idle 0.3 against 63.3, blinking caret 1.6 against 63.6, small moving square 19.0 against 63.6, every pixel changing 115.5 against 78.1." width="800">
+</picture>
+
+When every pixel changes all the time, as in a full-screen video, ffmpeg is the better choice.
+
+<details>
+<summary>All numbers, and how they were measured</summary>
+
+A virtual display of 1280 by 800 on Linux, on an Intel Skylake-U laptop without a usable GPU, 10 seconds each. CPU is in percent of one core. The charts show ffmpeg at 60 fps, the most that kine records there. Both use a fast preset, but not the same quality, so file sizes would not be a fair comparison.
+
+| Screen | | kine | ffmpeg 60 fps, ultrafast | ffmpeg 30 fps, ultrafast |
+|---|---|---|---|---|
+| Idle | CPU | 0.3 | 63.3 | 31.7 |
+| | Frames | 1 | 600 | 300 |
+| Blinking caret | CPU | 1.6 | 63.6 | 31.9 |
+| | Frames | 21 | 600 | 300 |
+| Small moving square, 60 fps | CPU | 19.0 | 63.6 | 32.0 |
+| | Frames | 588 | 600 | 300 |
+| Every pixel changing, 60 fps | CPU | 115.5 | 78.1 | 40.4 |
+| | Frames | 570 | 600 | 300 |
+
+Peak memory was 32 to 71 MB, against 71 to 72 MB. Repeat it with `bench/compare.py`.
+
+</details>
+
+### Flickers
 
 Flashes at known times that kine found, and what it reported wrongly:
 
@@ -119,7 +155,7 @@ On a Mac with Apple silicon, recording took 8 to 12 percent of one core on a mos
 
 ## Privacy
 
-A clip holds everything on the display while you record, also messages and notifications, and with audio also what others say. It stays on your computer until you share it. kine opens no network connection, and asks macOS only for screen recording and, with `--microphone`, for the microphone.
+A clip holds everything on the display while you record, also messages and notifications, and with audio also what others say. It stays on your computer until you share it. kine uses the network only for `kine upgrade` and for automatic updates, if you turn them on, and then only to download from GitHub. It asks macOS only for screen recording and, with `--microphone`, for the microphone.
 
 ## Contributing
 

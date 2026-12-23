@@ -54,4 +54,5 @@ Say what you saw and how you know: the times, the measurement or the picture. A 
 | may not record the screen | On a Mac the app you run in needs System Settings, Privacy & Security, Screen & System Audio Recording. Ask the user, and do not retry until they did it. |
 | cannot open the X display | Set `DISPLAY`, or start a virtual display. |
 | belongs to an app | This kine is part of an app and records only for it. Use one installed on its own. |
+| belongs to … and is updated with it | Nothing to do: the app brings its own kine. |
 | display changed its size | Record again without resizing. |

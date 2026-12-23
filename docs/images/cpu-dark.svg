@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 348" width="800" height="348" role="img" aria-label="The less that changes, the less kine works. Processor time while recording, in percent of one core. Shorter is better." font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<text x="0.0" y="22.0" fill="#f0f6fc" font-size="18" font-weight="600" text-anchor="start">The less that changes, the less kine works</text>
+<text x="0.0" y="45.0" fill="#9198a1" font-size="14" font-weight="400" text-anchor="start">Processor time while recording, in percent of one core. Shorter is better.</text>
+<rect x="190" y="65" width="12" height="12" rx="3" fill="#338ced"/>
+<text x="208.0" y="76.0" fill="#f0f6fc" font-size="13" font-weight="400" text-anchor="start">kine</text>
+<rect x="270" y="65" width="12" height="12" rx="3" fill="#e76624"/>
+<text x="288.0" y="76.0" fill="#f0f6fc" font-size="13" font-weight="400" text-anchor="start">ffmpeg</text>
+<path d="M190.0 96V322" stroke="#3d444d"/>
+<text x="190.0" y="340.0" fill="#9198a1" font-size="12" font-weight="400" text-anchor="middle">0%</text>
+<path d="M286.4 96V322" stroke="#3d444d"/>
+<text x="286.4" y="340.0" fill="#9198a1" font-size="12" font-weight="400" text-anchor="middle">25%</text>
+<path d="M382.9 96V322" stroke="#3d444d"/>
+<text x="382.9" y="340.0" fill="#9198a1" font-size="12" font-weight="400" text-anchor="middle">50%</text>
+<path d="M479.3 96V322" stroke="#3d444d"/>
+<text x="479.3" y="340.0" fill="#9198a1" font-size="12" font-weight="400" text-anchor="middle">75%</text>
+<path d="M575.7 96V322" stroke="#3d444d"/>
+<text x="575.7" y="340.0" fill="#9198a1" font-size="12" font-weight="400" text-anchor="middle">100%</text>
+<path d="M672.1 96V322" stroke="#3d444d"/>
+<text x="672.1" y="340.0" fill="#9198a1" font-size="12" font-weight="400" text-anchor="middle">125%</text>
+<text x="176.0" y="126.0" fill="#f0f6fc" font-size="14" font-weight="400" text-anchor="end">Idle</text>
+<path d="M190 104H191.0Q192.0 104 192.0 105.0V119.0Q192.0 120 191.0 120H190Z" fill="#338ced"/>
+<text x="199.0" y="117.0" fill="#f0f6fc" font-size="13" font-weight="600" text-anchor="start">0.3%</text>
+<path d="M190 122H430.2Q434.2 122 434.2 126V134Q434.2 138 430.2 138H190Z" fill="#e76624"/>
+<text x="441.2" y="135.0" fill="#f0f6fc" font-size="13" font-weight="400" text-anchor="start">63.3%</text>
+<text x="176.0" y="184.0" fill="#f0f6fc" font-size="14" font-weight="400" text-anchor="end">Blinking caret</text>
+<path d="M190 162H193.1Q196.2 162 196.2 165.0857142857143V174.9142857142857Q196.2 178 193.1 178H190Z" fill="#338ced"/>
+<text x="203.2" y="175.0" fill="#f0f6fc" font-size="13" font-weight="600" text-anchor="start">1.6%</text>
+<path d="M190 180H431.3Q435.3 180 435.3 184V192Q435.3 196 431.3 196H190Z" fill="#e76624"/>
+<text x="442.3" y="193.0" fill="#f0f6fc" font-size="13" font-weight="400" text-anchor="start">63.6%</text>
+<text x="176.0" y="242.0" fill="#f0f6fc" font-size="14" font-weight="400" text-anchor="end">Small moving square</text>
+<path d="M190 220H259.3Q263.3 220 263.3 224V232Q263.3 236 259.3 236H190Z" fill="#338ced"/>
+<text x="270.3" y="233.0" fill="#f0f6fc" font-size="13" font-weight="600" text-anchor="start">19.0%</text>
+<path d="M190 238H431.3Q435.3 238 435.3 242V250Q435.3 254 431.3 254H190Z" fill="#e76624"/>
+<text x="442.3" y="251.0" fill="#f0f6fc" font-size="13" font-weight="400" text-anchor="start">63.6%</text>
+<text x="176.0" y="300.0" fill="#f0f6fc" font-size="14" font-weight="400" text-anchor="end">Every pixel changing</text>
+<path d="M190 278H631.5Q635.5 278 635.5 282V290Q635.5 294 631.5 294H190Z" fill="#338ced"/>
+<text x="642.5" y="291.0" fill="#f0f6fc" font-size="13" font-weight="600" text-anchor="start">115.5%</text>
+<path d="M190 296H487.2Q491.2 296 491.2 300V308Q491.2 312 487.2 312H190Z" fill="#e76624"/>
+<text x="498.2" y="309.0" fill="#f0f6fc" font-size="13" font-weight="400" text-anchor="start">78.1%</text>
+</svg>

@@ -39,6 +39,8 @@ Compare with ffmpeg under Xvfb, one scene or all:
 FFMPEG=/path/to/ffmpeg xvfb-run -a -s "-screen 0 1280x800x24" python3 bench/compare.py idle
 ```
 
+Then put the numbers into `bench/charts.py`, which draws the pictures in the README, and into the table there.
+
 ### Mac binary
 
 ```sh
@@ -63,6 +65,7 @@ To release, follow `.agents/skills/release/SKILL.md`.
 - `src/clip.rs`: `timeline.json`, which every recorder writes, and `notes.json`, which an app that starts kine may add.
 - `src/canvas.rs`: the last picture, and which tiles of a new one differ from it.
 - `src/analyze.rs`: decides what happened. The only definition of an activity and of a flicker.
+- `src/update.rs`: `upgrade` and `auto-update`. `scripts/install.sh` does the installing, for both the first time and an upgrade, and every release carries its own copy.
 - `src/picture.rs`: PNG files and contact sheets.
 - `docs/clip-format.md`: the clip format for people who read clips.
 - `skills/kinescope/`: what we teach agents that use kine. It is in every release.
@@ -77,6 +80,7 @@ To release, follow `.agents/skills/release/SKILL.md`.
 - steno reads `timeline.json`, the `ready` and `complete` events and the arguments in its `ScreenRecorder.swift`. Change them together.
 - A kine inside an app records only when that app started it. macOS lends an app's screen recording permission to every program in its bundle, so without `guard.rs` any program could record through steno.
 - kine never triggers a permission prompt except the one for screen recording, and the microphone's when asked to record it.
+- Only `src/update.rs` uses the network, through curl, and only when the user asks for it. A kine inside an app never replaces itself.
 - The recorder must not wait for slow work. Stills are compressed on another thread.
 
 ## Changing flicker detection
@@ -85,5 +89,6 @@ Run `accuracy` before and after, and put both in your report. A new rule needs a
 
 ## Traps
 
+- Never run `auto-update on` to test it: it registers a job with the system. `tests/update.rs` does it with a pretended network and scheduler.
 - `nasm` must be on the PATH for the Linux build. Without it openh264 builds without its fast code and says nothing.
 - A Mac test needs an app with permission to record. Test recordings hold whatever is on the user's screen: work with positions and times, don't open the pictures unless the user agrees, and delete them afterwards.

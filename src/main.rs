@@ -5,6 +5,7 @@ mod picture;
 #[cfg_attr(target_os = "macos", path = "macos/mod.rs")]
 #[cfg_attr(not(target_os = "macos"), path = "linux/mod.rs")]
 mod system;
+mod update;
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
@@ -45,6 +46,17 @@ enum Command {
     Sheet { clip: PathBuf, output: PathBuf },
     /// Test a clip. Exit status 0 if true, 3 if false.
     Assert(Assert),
+    /// Replace this kine with the latest release.
+    Upgrade {
+        /// Only say whether there is a newer one.
+        #[arg(long)]
+        check: bool,
+    },
+    /// Upgrade every day. Off unless you turn it on.
+    AutoUpdate {
+        #[command(subcommand)]
+        action: update::AutoUpdate,
+    },
 }
 
 #[derive(Args)]
@@ -113,6 +125,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         Command::Sheet { clip, output } => sheet(&clip, &output)?,
         Command::Assert(args) => return assert(&args),
+        Command::Upgrade { check } => update::upgrade(check)?,
+        Command::AutoUpdate { action } => update::auto_update(&action)?,
     }
     Ok(ExitCode::SUCCESS)
 }

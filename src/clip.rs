@@ -62,7 +62,8 @@ pub struct Options {
     pub display: Option<String>,
     pub seconds: Option<f64>,
     pub until_still: Option<f64>,
-    pub max_fps: f64,
+    /// Every frame of the display if not given.
+    pub max_fps: Option<f64>,
     pub max_stills: usize,
     pub audio: Vec<Audio>,
 }

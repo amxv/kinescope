@@ -19,7 +19,7 @@ pub fn record(options: &Options, folder: &Path, stop: UnixStream, mut ready: imp
     }
     let screen = capture::Screen::open(options.display.as_deref())?;
     let (width, height) = (screen.width, screen.height);
-    let video = encode::Video::create(folder, width, height, options.max_fps)?;
+    let video = encode::Video::create(folder, width, height, options.max_fps.unwrap_or(capture::MAX_FPS))?;
     let waiting = Arc::new(AtomicUsize::new(0));
     let (sender, receiver) = std::sync::mpsc::sync_channel(64);
     let worker = std::thread::Builder::new().name("encode".into()).spawn({

@@ -62,15 +62,17 @@ impl Canvas {
                 if (0..r.h).all(|i| source.data[from(i)..][..bytes] == self.pixels[to(i)..][..bytes]) {
                     continue;
                 }
-                let mut hash = 0u64;
+                let (mut hash, mut difference) = (0u64, 0u32);
                 for i in 0..r.h {
                     let row = &source.data[from(i)..][..bytes];
-                    self.pixels[to(i)..][..bytes].copy_from_slice(row);
+                    let old = &mut self.pixels[to(i)..][..bytes];
+                    difference += old.iter().zip(row).map(|(a, b)| u32::from(a.abs_diff(*b))).sum::<u32>();
+                    old.copy_from_slice(row);
                     keep(r, row);
                     hash = hash_row(hash, row);
                 }
                 let tile = y / TILE * columns + x / TILE;
-                changes.push(Change { tile, before: analyzer.hash(tile), after: hash });
+                changes.push(Change { tile, before: analyzer.hash(tile), after: hash, amount: difference as f32 / (bytes * r.h) as f32 });
             }
         }
     }

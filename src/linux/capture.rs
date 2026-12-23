@@ -12,6 +12,9 @@ use x11rb::protocol::xfixes::ConnectionExt as _;
 use x11rb::protocol::xproto::{ImageFormat, ImageOrder};
 use x11rb::rust_connection::RustConnection;
 
+/// Virtual displays have no rate of their own.
+pub const MAX_FPS: f64 = 60.0;
+
 /// Changed tiles and their pixels (BGRX, tile after tile, rows packed).
 pub struct Update {
     pub at: f64,
@@ -134,7 +137,7 @@ impl Screen {
         send(Message::Update(first));
         ready()?;
 
-        let gap = Duration::from_secs_f64(1.0 / limits.max_fps);
+        let gap = Duration::from_secs_f64(1.0 / limits.max_fps.unwrap_or(MAX_FPS));
         let settle = Duration::from_secs_f64(SETTLE_SECONDS);
         let end = limits.seconds.map(|s| start + Duration::from_secs_f64(s));
         let quiet = limits.until_still.map(Duration::from_secs_f64);

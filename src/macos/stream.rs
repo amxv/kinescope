@@ -145,7 +145,8 @@ impl Stream {
             let c = SCStreamConfiguration::new();
             c.setWidth(display.width);
             c.setHeight(display.height);
-            c.setMinimumFrameInterval(CMTime::with_seconds(1.0 / options.max_fps, 1_000_000));
+            // A cap near the display's own rate would skip every other frame, so there is none by default.
+            c.setMinimumFrameInterval(CMTime::with_seconds(options.max_fps.map_or(0.0, |f| 1.0 / f), 1_000_000));
             c.setPixelFormat(u32::from_be_bytes(*b"BGRA"));
             c.setQueueDepth(8);
             // The pointer would look like a change everywhere it goes.

@@ -54,9 +54,9 @@ struct Record {
     /// Stop once nothing has changed for this many seconds.
     #[arg(long)]
     until_still: Option<f64>,
-    /// The most frames to capture in one second.
-    #[arg(long, default_value_t = 60.0)]
-    max_fps: f64,
+    /// The most frames to capture in one second. By default all that a Mac's display shows, or 60 on Linux.
+    #[arg(long)]
+    max_fps: Option<f64>,
     /// Print a `ready` line before and a `complete` line after recording.
     #[arg(long)]
     events: bool,
@@ -102,7 +102,7 @@ fn event(kind: &str, folder: &Path) -> Result<()> {
 
 fn record(args: Record) -> Result<()> {
     let positive = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && v > 0.0);
-    if !positive(args.seconds) || !positive(args.until_still) || !(1.0..=240.0).contains(&args.max_fps) {
+    if !positive(args.seconds) || !positive(args.until_still) || args.max_fps.is_some_and(|f| !(1.0..=240.0).contains(&f)) {
         bail!("times must be above 0 and --max-fps from 1 to 240");
     }
     let name = || format!("kine-{}-{}", (clip::unix_time() * 1000.0) as u64, std::process::id());

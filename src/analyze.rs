@@ -50,6 +50,8 @@ pub struct Change {
     pub tile: usize,
     pub before: u64,
     pub after: u64,
+    /// The average difference of its bytes, from 0 to 255.
+    pub amount: f32,
 }
 
 /// A state that a tile left.
@@ -58,6 +60,7 @@ struct Left {
     hash: u64,
     at: f64,
     frame: u32,
+    amount: f32,
 }
 
 /// How a tile that changed relates to its own past.
@@ -75,6 +78,8 @@ enum Return {
 struct Candidate {
     flicker: Flicker,
     end: f64,
+    /// How different the screen looked meanwhile.
+    strength: f32,
 }
 
 pub struct Analyzer {
@@ -134,7 +139,7 @@ impl Analyzer {
         for c in changes {
             self.current[c.tile] = c.after;
             let past = &mut self.past[c.tile];
-            self.changed[c.tile] = Some(match past.iter().find(|l| l.hash == c.after && at - l.at <= FLICKER_SECONDS) {
+            self.changed[c.tile] = Some(match past.iter().rev().find(|l| l.hash == c.after && at - l.at <= FLICKER_SECONDS) {
                 Some(l) => Return::Quick(l.at, l.frame),
                 None if past.iter().any(|l| l.hash == c.after) => Return::Late,
                 None => Return::New,
@@ -142,7 +147,7 @@ impl Analyzer {
             if past.len() == PAST {
                 past.pop_front();
             }
-            past.push_back(Left { hash: c.before, at, frame: self.frame });
+            past.push_back(Left { hash: c.before, at, frame: self.frame, amount: c.amount });
         }
         let mut seen = std::collections::HashSet::new();
         for c in changes {
@@ -221,9 +226,12 @@ impl Analyzer {
         if moving(first.0..=last) && moving(self.frame..=self.frame) {
             return;
         }
+        let peak = |t: usize| self.past[t].iter().filter(|l| l.frame >= first.0).map(|l| l.amount).fold(0.0, f32::max);
+        let strength = group.iter().map(|&t| peak(t)).sum::<f32>() / group.len() as f32;
         self.candidates.push(Candidate {
             flicker: Flicker { at: first.1, seconds: at - first.1, area },
             end: at,
+            strength,
         });
     }
 
@@ -244,14 +252,18 @@ impl Analyzer {
             let (a, b) = (c.flicker.area, o.flicker.area);
             o.end != c.end && a != b && same_size(a, b) && near(a, b)
         }).count() >= 2;
-        // Small things that come and go here and there all the time, such as drifting dots, are
-        // an animation. Many that flash at the same moment, or one in the same place, are not.
-        let small = |c: &Candidate| c.flicker.area.w <= 4 * TILE && c.flicker.area.h <= 4 * TILE;
-        let ambient = |c: &Candidate| small(c) && {
-            let mut moments: Vec<f64> = within(c, 1.0).iter()
-                .filter(|o| small(o) && !o.flicker.area.overlaps(c.flicker.area)).map(|o| o.flicker.at).collect();
+        // Things that come and go here and there all the time, such as drifting dots, are an
+        // animation. What stands out from it is not, and neither are many that flash at the
+        // same moment or one that keeps flashing in the same place.
+        let local = |c: &Candidate| c.flicker.area.w <= 16 * TILE && c.flicker.area.h <= 16 * TILE;
+        let ambient = |c: &Candidate| local(c) && {
+            let others: Vec<&Candidate> = within(c, 1.0).iter()
+                .filter(|o| local(o) && !o.flicker.area.overlaps(c.flicker.area)).collect();
+            let mut moments: Vec<f64> = others.iter().map(|o| o.flicker.at).collect();
             moments.dedup();
-            moments.len() >= 8
+            let mut strengths: Vec<f32> = others.iter().map(|o| o.strength).collect();
+            strengths.sort_by(f32::total_cmp);
+            moments.len() >= 8 && c.strength <= 6.0 * strengths[strengths.len() / 2]
         };
         let (mut flickers, mut animated) = (vec![], 0);
         for c in list.iter().filter(|c| !on_a_path(c)) {
@@ -271,7 +283,7 @@ mod tests {
         let mut a = Analyzer::new(160, 160, vec![0; 100]);
         for (at, paint) in frames {
             let changes: Vec<Change> = paint.iter().filter(|(t, v)| a.hash(*t) != *v)
-                .map(|&(tile, after)| Change { tile, before: a.hash(tile), after }).collect();
+                .map(|&(tile, after)| Change { tile, before: a.hash(tile), after, amount: 9.0 }).collect();
             a.push(*at, &changes);
         }
         a.finish()
@@ -316,6 +328,26 @@ mod tests {
         assert_eq!(a.flickers[0].area, Rect { x: 80, y: 80, w: 32, h: 16 });
     }
 
+    /// Dots that come and go all over, and one stronger flash.
+    #[test]
+    fn only_what_stands_out_of_an_animation_is_a_flicker() {
+        let mut a = Analyzer::new(160, 160, vec![0; 100]);
+        for i in 0..60usize {
+            let at = 1.0 + i as f64 * 0.03;
+            let mut show = |tile: usize, at: f64, look: u64, amount: f32| {
+                a.push(at, &[Change { tile, before: 0, after: look, amount }]);
+                a.push(at + 0.012, &[Change { tile, before: look, after: 0, amount }]);
+            };
+            show(i * 37 % 100, at, 9, 2.0);
+            if i == 30 {
+                show(99, at + 0.014, 7, 90.0);
+            }
+        }
+        let found = a.finish();
+        assert_eq!(found.flickers.len(), 1, "{:?}", found.flickers);
+        assert_eq!(found.flickers[0].area.x, 144);
+    }
+
     #[test]
     fn scrolling_past_blank_lines_is_not_a_flicker() {
         let mut a = Analyzer::new(160, 160, vec![0; 100]);
@@ -324,7 +356,7 @@ mod tests {
                 let line = tile as u64 / 10 + step;
                 // Every third line is blank, the others are all different.
                 let after = if line.is_multiple_of(3) { 0 } else { line * 100 + tile as u64 % 10 + 1 };
-                Change { tile, before: a.hash(tile), after }
+                Change { tile, before: a.hash(tile), after, amount: 9.0 }
             }).filter(|c| c.before != c.after).collect();
             a.push(1.0 + step as f64 * 0.016, &changes);
         }
@@ -335,10 +367,10 @@ mod tests {
     #[test]
     fn a_shape_that_jumps_is_not_a_flicker() {
         let mut a = Analyzer::new(160, 160, vec![0; 100]);
-        a.push(0.5, &[Change { tile: 0, before: 0, after: 9 }]);
+        a.push(0.5, &[Change { tile: 0, before: 0, after: 9, amount: 9.0 }]);
         for i in 1..5 {
             let at = 1.0 + i as f64 * 0.016;
-            a.push(at, &[Change { tile: i * 2 - 2, before: 9, after: 0 }, Change { tile: i * 2, before: 0, after: 9 }]);
+            a.push(at, &[Change { tile: i * 2 - 2, before: 9, after: 0, amount: 9.0 }, Change { tile: i * 2, before: 0, after: 9, amount: 9.0 }]);
         }
         let found = a.finish();
         assert!(found.flickers.is_empty(), "{:?}", found.flickers);
@@ -347,10 +379,10 @@ mod tests {
     #[test]
     fn a_moving_shape_is_not_a_flicker() {
         let mut a = Analyzer::new(160, 160, vec![0; 100]);
-        a.push(0.5, &[Change { tile: 0, before: 0, after: 9 }]);
+        a.push(0.5, &[Change { tile: 0, before: 0, after: 9, amount: 9.0 }]);
         for i in 1..9 {
             let at = 1.0 + i as f64 * 0.016;
-            a.push(at, &[Change { tile: i - 1, before: 9, after: 0 }, Change { tile: i, before: 0, after: 9 }]);
+            a.push(at, &[Change { tile: i - 1, before: 9, after: 0, amount: 9.0 }, Change { tile: i, before: 0, after: 9, amount: 9.0 }]);
         }
         let found = a.finish();
         assert!(found.flickers.is_empty(), "{:?}", found.flickers);

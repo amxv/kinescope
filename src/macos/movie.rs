@@ -1,6 +1,6 @@
 //! Writes the MP4 with the Mac's hardware encoder, and reads single frames back.
 use super::stream::Sample;
-use super::{host_now, seconds, time};
+use super::host_now;
 use crate::clip::Audio;
 use crate::picture::Picture;
 use anyhow::{Context, Result, anyhow, bail};
@@ -22,7 +22,6 @@ pub struct Movie {
     audio: Vec<(Audio, Retained<AVAssetWriterInput>)>,
     /// The newest frame that the encoder had no room for.
     pending: Option<Sample>,
-    start: f64,
     frames: usize,
     merged: usize,
 }
@@ -80,22 +79,18 @@ impl Movie {
                 ]);
                 Ok((kind, add(AVMediaTypeAudio.context("no audio support")?, &sound)?))
             }).collect::<Result<_>>()?;
-            Ok(Self { writer, video, audio, pending: None, start: 0.0, frames: 0, merged: 0 })
+            Ok(Self { writer, video, audio, pending: None, frames: 0, merged: 0 })
         }
     }
 
-    pub fn start(&mut self, first: Sample) -> Result<()> {
+    /// Second 0 of the video is `at` on the host clock, which may be after the first frame came.
+    pub fn start(&mut self, first: Sample, at: f64) -> Result<()> {
         if !unsafe { self.writer.startWriting() } {
             bail!("cannot write the video: {}", self.why());
         }
-        unsafe { self.writer.startSessionAtSourceTime(time(&first.0)) };
-        self.start = seconds(&first);
+        unsafe { self.writer.startSessionAtSourceTime(CMTime::with_seconds(at, 1_000_000_000)) };
         self.push(first);
         Ok(())
-    }
-
-    pub fn start_seconds(&self) -> f64 {
-        self.start
     }
 
     pub fn push(&mut self, sample: Sample) {

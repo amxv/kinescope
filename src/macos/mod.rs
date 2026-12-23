@@ -10,7 +10,7 @@ use crate::clip::{Click, Options, Recorded, Still, unix_time};
 use crate::picture::still;
 use anyhow::{Context, Result, anyhow, bail};
 use objc2_core_foundation::CGRect;
-use objc2_core_media::{CMClock, CMSampleBuffer, CMTime};
+use objc2_core_media::CMClock;
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow, CVPixelBufferGetHeight,
     CVPixelBufferGetWidth, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
@@ -117,10 +117,22 @@ pub fn record(options: &Options, folder: &Path, mut stop: UnixStream, mut ready:
             },
             Message::Frame { sample, dirty } => {
                 let Some((canvas, analyzer)) = &mut state else {
-                    let begun = look(&sample, |source| Canvas::start(width, height, source, |_, _| {}), width, height)?;
-                    movie.start(sample)?;
-                    start = movie.start_seconds();
-                    started = Instant::now();
+                    // While macOS asks for a permission, frames pile up. The clip begins with the last
+                    // of them, at the moment the recording was allowed.
+                    let mut first = sample;
+                    let delayed = seconds(&first) < stream.started_at - 0.5;
+                    while delayed && let Ok(message) = messages.try_recv() {
+                        match message {
+                            Message::Frame { sample, .. } => first = sample,
+                            Message::Failed(why) => bail!("{why}"),
+                            Message::Stop => bail!("stopped before the first picture"),
+                            _ => {}
+                        }
+                    }
+                    start = if delayed { host_now() } else { seconds(&first) };
+                    let begun = look(&first, |source| Canvas::start(width, height, source, |_, _| {}), width, height)?;
+                    movie.start(first, start)?;
+                    started = Instant::now().checked_sub(Duration::from_secs_f64((host_now() - start).max(0.0))).unwrap_or(started);
                     last_change = started;
                     started_at = unix_time() - (host_now() - start);
                     state = Some(begun);
@@ -184,12 +196,8 @@ fn look<T>(sample: &Sample, read: impl FnOnce(Pixels) -> T, width: usize, height
     Ok(result)
 }
 
-fn time(sample: &CMSampleBuffer) -> CMTime {
-    unsafe { sample.presentation_time_stamp() }
-}
-
 fn seconds(sample: &Sample) -> f64 {
-    unsafe { time(&sample.0).seconds() }
+    unsafe { sample.0.presentation_time_stamp().seconds() }
 }
 
 /// The clock that frames, sound and clicks share.

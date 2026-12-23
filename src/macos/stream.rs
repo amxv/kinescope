@@ -133,6 +133,8 @@ fn inspect(sample: &CMSampleBuffer) -> Option<Option<Vec<CGRect>>> {
 pub struct Stream {
     stream: Retained<SCStream>,
     _receiver: Retained<Receiver>,
+    /// When macOS let the recording begin, on the host clock.
+    pub started_at: f64,
 }
 
 impl Stream {
@@ -173,7 +175,7 @@ impl Stream {
         });
         unsafe { stream.startCaptureWithCompletionHandler(Some(&done)) };
         started.recv()?.map_err(|e| anyhow!(e)).context("cannot start recording")?;
-        Ok(Self { stream, _receiver: receiver })
+        Ok(Self { stream, _receiver: receiver, started_at: super::host_now() })
     }
 
     pub fn stop(self) {

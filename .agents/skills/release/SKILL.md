@@ -1,0 +1,14 @@
+---
+name: release
+description: Use this skill when the user says to cut, ship, publish, or create a new release of kinescope or kine.
+---
+
+# Release kinescope
+
+A release is a tag and a GitHub Release with two archives and their checksums. There is no other way of publishing: not on crates.io, not on npm. `Cargo.toml` owns the version and `CHANGELOG.md` the release notes. Release only when the user asked for it, and never replace a published archive: steno pins its checksum.
+
+1. **Read what changed** since the last tag. Before 1.0.0 raise the minor version for breaking changes and the patch version for the rest. The clip format, options, events and exit statuses are part of the interface.
+2. **Prepare.** Set `version` in `Cargo.toml` and let `Cargo.lock` follow with `boatparty run cargo check`. Add the version and date to the top of `CHANGELOG.md`, and say what changed for users. Run `just licenses` on the sandbox if a dependency or the toolchain changed. If flicker detection changed, run `accuracy` and update the tables in the README.
+3. **Commit and push** to main, and wait for CI.
+4. **Publish** with `scripts/release.sh` on the Mac. It checks the state, tests and packages on the sandbox, starts the Mac program once and creates the release. A new sandbox first needs `scripts/send-macos-sdk.sh`.
+5. **Update steno.** Set the new version and the checksum of the Mac program in its `scripts/kine.sh`, then run its tests and record once.

@@ -7,7 +7,8 @@ kinescope records a screen and finds what changed, for agents that check their o
 Compile on the boatparty sandbox, never on the Mac. `boatparty.toml` installs what the sandbox needs.
 
 ```sh
-boatparty run check              # clippy for Linux and macOS, and the unit tests
+boatparty run check              # format, clippy for Linux and macOS, unit tests and license notices
+boatparty run smoke              # records a virtual display once, in seconds
 boatparty run test               # the unit tests alone
 boatparty run accuracy           # flicker detection against flashes at known times, about 5 minutes
 ```
@@ -36,7 +37,13 @@ mkdir -p target/mac && boatparty fetch target/aarch64-apple-darwin/release/kine 
 
 ### Try it in steno
 
-steno's build copies `../kinescope/target/mac/kine` into its bundle, so keep both checkouts side by side. Set `STENO_KINE` to use another binary. After fetching a new one, run `just install` in the steno checkout. It restarts steno, so check first that the user isn't recording.
+steno contains the released kine that its `scripts/kine.sh` pins. To try another one, set `STENO_KINE` to its full path and run `just install` in the steno checkout. It restarts steno, so check first that the user isn't recording.
+
+### Licenses and releases
+
+After a change of `Cargo.lock` or the toolchain, run `boatparty run --sh 'just licenses'`. It writes `THIRD-PARTY-LICENSES.txt` and stops at a license that kinescope can't ship.
+
+To release, follow `.agents/skills/release/SKILL.md`.
 
 ## Layout
 
@@ -45,6 +52,8 @@ steno's build copies `../kinescope/target/mac/kine` into its bundle, so keep bot
 - `src/canvas.rs`: the last picture, and which tiles of a new one differ from it.
 - `src/analyze.rs`: decides what happened. The only definition of an activity and of a flicker.
 - `src/picture.rs`: PNG files and contact sheets.
+- `docs/clip-format.md`: the clip format for people who read clips.
+- `skills/kinescope/`: what we teach agents that use kine. It is in every release.
 - `src/linux/`: X11 damage reports and shared memory, openh264 in software, and our own MP4 writer.
 - `src/macos/`: ScreenCaptureKit and AVFoundation. `stream.rs` receives frames and sound, `movie.rs` writes and reads the video, `clicks.rs` listens for clicks and `guard.rs` decides who may record.
 
@@ -52,6 +61,7 @@ steno's build copies `../kinescope/target/mac/kine` into its bundle, so keep bot
 
 - A quiet screen costs nothing. Wait for the system to report a change and never poll the picture.
 - `ready` is printed once the first frame is in. What happens after it is in the clip.
+- `docs/clip-format.md` describes every field. Raise `version` in the timeline only when a field goes away or changes its meaning.
 - steno reads `timeline.json`, the `ready` and `complete` events and the arguments in its `ScreenRecorder.swift`. Change them together.
 - A kine inside an app records only when that app started it. macOS lends an app's screen recording permission to every program in its bundle, so without `guard.rs` any program could record through steno.
 - kine never triggers a permission prompt except the one for screen recording, and the microphone's when asked to record it.

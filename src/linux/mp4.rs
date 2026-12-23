@@ -33,7 +33,15 @@ impl Writer {
         out.write_all(&1u32.to_be_bytes())?;
         out.write_all(b"mdat")?;
         out.write_all(&0u64.to_be_bytes())?;
-        Ok(Self { out, width, height, sps: vec![], pps: vec![], samples: vec![], bytes: 0 })
+        Ok(Self {
+            out,
+            width,
+            height,
+            sps: vec![],
+            pps: vec![],
+            samples: vec![],
+            bytes: 0,
+        })
     }
 
     /// Adds one Annex B access unit that appears at `seconds`.
@@ -51,7 +59,11 @@ impl Writer {
             }
         }
         if size > 0 {
-            self.samples.push(Sample { size, at: (seconds * f64::from(TIMESCALE)) as u64, key });
+            self.samples.push(Sample {
+                size,
+                at: (seconds * f64::from(TIMESCALE)) as u64,
+                key,
+            });
             self.bytes += u64::from(size);
         }
         Ok(())
@@ -82,7 +94,13 @@ impl Writer {
         tkhd.extend(words(&MATRIX));
         tkhd.extend(words(&[w << 16, h << 16]));
         let mdhd = words(&[0, 0, 0, TIMESCALE, duration, 0x55c4_0000]);
-        let hdlr = [words(&[0, 0]), b"vide".to_vec(), words(&[0, 0, 0]), b"kine\0".to_vec()].concat();
+        let hdlr = [
+            words(&[0, 0]),
+            b"vide".to_vec(),
+            words(&[0, 0, 0]),
+            b"kine\0".to_vec(),
+        ]
+        .concat();
 
         let mut avcc = vec![1, self.sps[1], self.sps[2], self.sps[3], 0xff, 0xe1];
         avcc.extend((self.sps.len() as u16).to_be_bytes());
@@ -90,14 +108,29 @@ impl Writer {
         avcc.push(1);
         avcc.extend((self.pps.len() as u16).to_be_bytes());
         avcc.extend(&self.pps);
-        let mut avc1 = words(&[0, 1, 0, 0, 0, 0, (w << 16) | h, 0x48_0000, 0x48_0000, 0, 1 << 16]);
+        let mut avc1 = words(&[
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            (w << 16) | h,
+            0x48_0000,
+            0x48_0000,
+            0,
+            1 << 16,
+        ]);
         avc1.extend([0; 30]);
         avc1.extend([0, 0x18, 0xff, 0xff]);
         avc1.extend(boxed(b"avcC", &[avcc]));
 
         let mut runs: Vec<(u32, u32)> = vec![];
         for (i, s) in self.samples.iter().enumerate() {
-            let next = self.samples.get(i + 1).map_or(u64::from(duration), |n| n.at);
+            let next = self
+                .samples
+                .get(i + 1)
+                .map_or(u64::from(duration), |n| n.at);
             let delta = (next - s.at) as u32;
             match runs.last_mut() {
                 Some(run) if run.1 == delta => run.0 += 1,
@@ -106,24 +139,48 @@ impl Writer {
         }
         let mut stts = words(&[0, runs.len() as u32]);
         runs.iter().for_each(|&(n, d)| stts.extend(words(&[n, d])));
-        let keys: Vec<u32> = (1..).zip(&self.samples).filter(|(_, s)| s.key).map(|(i, _)| i).collect();
+        let keys: Vec<u32> = (1..)
+            .zip(&self.samples)
+            .filter(|(_, s)| s.key)
+            .map(|(i, _)| i)
+            .collect();
         let mut stss = words(&[0, keys.len() as u32]);
         stss.extend(words(&keys));
         let count = self.samples.len() as u32;
         let mut stsz = words(&[0, 0, count]);
-        self.samples.iter().for_each(|s| stsz.extend(s.size.to_be_bytes()));
-        let stbl = boxed(b"stbl", &[
-            boxed(b"stsd", &[words(&[0, 1]), boxed(b"avc1", &[avc1])]),
-            boxed(b"stts", &[stts]),
-            boxed(b"stss", &[stss]),
-            boxed(b"stsc", &[words(&[0, 1, 1, count, 1])]),
-            boxed(b"stsz", &[stsz]),
-            boxed(b"stco", &[words(&[0, 1, DATA_START as u32])]),
-        ]);
-        let dinf = boxed(b"dinf", &[boxed(b"dref", &[words(&[0, 1]), boxed(b"url ", &[words(&[1])])])]);
+        self.samples
+            .iter()
+            .for_each(|s| stsz.extend(s.size.to_be_bytes()));
+        let stbl = boxed(
+            b"stbl",
+            &[
+                boxed(b"stsd", &[words(&[0, 1]), boxed(b"avc1", &[avc1])]),
+                boxed(b"stts", &[stts]),
+                boxed(b"stss", &[stss]),
+                boxed(b"stsc", &[words(&[0, 1, 1, count, 1])]),
+                boxed(b"stsz", &[stsz]),
+                boxed(b"stco", &[words(&[0, 1, DATA_START as u32])]),
+            ],
+        );
+        let dinf = boxed(
+            b"dinf",
+            &[boxed(
+                b"dref",
+                &[words(&[0, 1]), boxed(b"url ", &[words(&[1])])],
+            )],
+        );
         let minf = boxed(b"minf", &[boxed(b"vmhd", &[words(&[1, 0, 0])]), dinf, stbl]);
-        let mdia = boxed(b"mdia", &[boxed(b"mdhd", &[mdhd]), boxed(b"hdlr", &[hdlr]), minf]);
-        boxed(b"moov", &[boxed(b"mvhd", &[mvhd]), boxed(b"trak", &[boxed(b"tkhd", &[tkhd]), mdia])])
+        let mdia = boxed(
+            b"mdia",
+            &[boxed(b"mdhd", &[mdhd]), boxed(b"hdlr", &[hdlr]), minf],
+        );
+        boxed(
+            b"moov",
+            &[
+                boxed(b"mvhd", &[mvhd]),
+                boxed(b"trak", &[boxed(b"tkhd", &[tkhd]), mdia]),
+            ],
+        )
     }
 }
 
@@ -175,12 +232,18 @@ pub fn read(path: &Path) -> Result<Vec<Unit>> {
     let mut data = vec![];
     File::open(path)?.read_to_end(&mut data)?;
     let word = |at: usize| -> Result<u32> {
-        Ok(u32::from_be_bytes(data.get(at..at + 4).context("truncated MP4")?.try_into()?))
+        Ok(u32::from_be_bytes(
+            data.get(at..at + 4).context("truncated MP4")?.try_into()?,
+        ))
     };
-    let moov = u64::from_be_bytes(data.get(32..40).context("truncated MP4")?.try_into()?) as usize + 24;
+    let moov =
+        u64::from_be_bytes(data.get(32..40).context("truncated MP4")?.try_into()?) as usize + 24;
     let find = |kind: &[u8; 4]| -> Result<usize> {
         let tail = data.get(moov..).context("the recording was not finished")?;
-        let at = tail.windows(4).position(|w| w == kind).context("not a clip made by kine")?;
+        let at = tail
+            .windows(4)
+            .position(|w| w == kind)
+            .context("not a clip made by kine")?;
         Ok(moov + at + 4)
     };
     let avcc = find(b"avcC")? + 6;

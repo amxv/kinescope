@@ -11,6 +11,7 @@ presets = ["rust"]
 test = "cargo test --locked"
 check = "just check"
 accuracy = "just accuracy"
+smoke = "just smoke"
 mac = "just build-macos"
 
 [[ensure]]

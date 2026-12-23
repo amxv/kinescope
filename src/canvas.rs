@@ -18,17 +18,41 @@ pub struct Canvas {
 
 impl Canvas {
     /// Takes the first picture whole and returns an analyzer that knows it.
-    pub fn start(width: usize, height: usize, source: Pixels, keep: impl FnMut(Rect, &[u8])) -> (Self, Analyzer) {
-        let full = Rect { x: 0, y: 0, w: width, h: height };
+    pub fn start(
+        width: usize,
+        height: usize,
+        source: Pixels,
+        keep: impl FnMut(Rect, &[u8]),
+    ) -> (Self, Analyzer) {
+        let full = Rect {
+            x: 0,
+            y: 0,
+            w: width,
+            h: height,
+        };
         // The opposite of the first picture, so that every tile counts as new.
         let mut pixels = Vec::with_capacity(width * height * 4);
         for y in 0..height {
-            pixels.extend(source.data[y * source.stride..][..width * 4].iter().map(|b| !b));
+            pixels.extend(
+                source.data[y * source.stride..][..width * 4]
+                    .iter()
+                    .map(|b| !b),
+            );
         }
-        let mut canvas = Self { width, height, pixels };
+        let mut canvas = Self {
+            width,
+            height,
+            pixels,
+        };
         let tiles = width.div_ceil(TILE) * height.div_ceil(TILE);
         let mut changes = vec![];
-        canvas.absorb(full, source, &Analyzer::new(width, height, vec![0; tiles]), &mut changes, keep);
+        canvas.absorb(
+            full,
+            source,
+            &Analyzer::new(width, height, vec![0; tiles]),
+            &mut changes,
+            keep,
+        );
         let mut hashes = vec![0; tiles];
         changes.iter().for_each(|c| hashes[c.tile] = c.after);
         (canvas, Analyzer::new(width, height, hashes))
@@ -37,7 +61,10 @@ impl Canvas {
     /// Rounds out to whole tiles inside the screen. None if nothing is left.
     pub fn tiles(&self, x: isize, y: isize, w: isize, h: isize) -> Option<Rect> {
         let clamp = |v: isize, max: usize| v.clamp(0, max as isize) as usize;
-        let (x0, y0) = (clamp(x, self.width) / TILE * TILE, clamp(y, self.height) / TILE * TILE);
+        let (x0, y0) = (
+            clamp(x, self.width) / TILE * TILE,
+            clamp(y, self.height) / TILE * TILE,
+        );
         let (x1, y1) = (clamp(x + w, self.width), clamp(y + h, self.height));
         (x1 > x0 && y1 > y0).then(|| Rect {
             x: x0,
@@ -49,30 +76,52 @@ impl Canvas {
 
     /// Compares `area`, which starts on a tile, and takes over what is different.
     /// `keep` gets each changed tile and then its rows, one call per row.
-    pub fn absorb(&mut self, area: Rect, source: Pixels, analyzer: &Analyzer, changes: &mut Vec<Change>,
-                  mut keep: impl FnMut(Rect, &[u8])) {
+    pub fn absorb(
+        &mut self,
+        area: Rect,
+        source: Pixels,
+        analyzer: &Analyzer,
+        changes: &mut Vec<Change>,
+        mut keep: impl FnMut(Rect, &[u8]),
+    ) {
         let stride = self.width * 4;
         let columns = self.width.div_ceil(TILE);
         for y in (area.y..area.y + area.h).step_by(TILE) {
             for x in (area.x..area.x + area.w).step_by(TILE) {
-                let r = Rect { x, y, w: TILE.min(area.x + area.w - x), h: TILE.min(area.y + area.h - y) };
+                let r = Rect {
+                    x,
+                    y,
+                    w: TILE.min(area.x + area.w - x),
+                    h: TILE.min(area.y + area.h - y),
+                };
                 let from = |row: usize| (y + row - source.y) * source.stride + (x - source.x) * 4;
                 let to = |row: usize| (y + row) * stride + x * 4;
                 let bytes = r.w * 4;
-                if (0..r.h).all(|i| source.data[from(i)..][..bytes] == self.pixels[to(i)..][..bytes]) {
+                if (0..r.h)
+                    .all(|i| source.data[from(i)..][..bytes] == self.pixels[to(i)..][..bytes])
+                {
                     continue;
                 }
                 let (mut hash, mut difference) = (0u64, 0u32);
                 for i in 0..r.h {
                     let row = &source.data[from(i)..][..bytes];
                     let old = &mut self.pixels[to(i)..][..bytes];
-                    difference += old.iter().zip(row).map(|(a, b)| u32::from(a.abs_diff(*b))).sum::<u32>();
+                    difference += old
+                        .iter()
+                        .zip(row)
+                        .map(|(a, b)| u32::from(a.abs_diff(*b)))
+                        .sum::<u32>();
                     old.copy_from_slice(row);
                     keep(r, row);
                     hash = hash_row(hash, row);
                 }
                 let tile = y / TILE * columns + x / TILE;
-                changes.push(Change { tile, before: analyzer.hash(tile), after: hash, amount: difference as f32 / (bytes * r.h) as f32 });
+                changes.push(Change {
+                    tile,
+                    before: analyzer.hash(tile),
+                    after: hash,
+                    amount: difference as f32 / (bytes * r.h) as f32,
+                });
             }
         }
     }

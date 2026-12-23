@@ -8,13 +8,21 @@ use std::path::{Path, PathBuf};
 
 pub fn check() -> Result<()> {
     let own = std::env::current_exe()?.canonicalize()?;
-    let Some(bundle) = bundle(&own) else { return Ok(()) };
+    let Some(bundle) = bundle(&own) else {
+        return Ok(());
+    };
     let parent = path_of(unsafe { libc::getppid() });
-    if parent.as_deref().is_some_and(|p| p.starts_with(bundle.join("Contents/MacOS"))) {
+    if parent
+        .as_deref()
+        .is_some_and(|p| p.starts_with(bundle.join("Contents/MacOS")))
+    {
         return Ok(());
     }
-    bail!("this kine belongs to {}, and only that app can record with it. Install kine on its own to record from \
-           a terminal", bundle.file_stem().unwrap_or_default().to_string_lossy());
+    bail!(
+        "this kine belongs to {}, and only that app can record with it. Install kine on its own to record from \
+           a terminal",
+        bundle.file_stem().unwrap_or_default().to_string_lossy()
+    );
 }
 
 /// Writes to `stop` when the program that started kine ends, also by a crash.
@@ -33,19 +41,25 @@ pub fn stop_with_parent(mut stop: UnixStream) {
         let mut event = ends;
         // Fails at once if the parent is gone already.
         while unsafe { libc::kevent(queue, &ends, 1, &mut event, 1, std::ptr::null()) } < 0
-            && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {}
+            && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted
+        {}
         let _ = stop.write_all(&[0]);
     });
 }
 
 /// The outermost app that contains a program.
 fn bundle(program: &Path) -> Option<&Path> {
-    program.ancestors().skip(1).filter(|p| p.extension().is_some_and(|e| e == "app")).last()
+    program
+        .ancestors()
+        .skip(1)
+        .filter(|p| p.extension().is_some_and(|e| e == "app"))
+        .last()
 }
 
 fn path_of(process: i32) -> Option<PathBuf> {
     let mut buffer = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
-    let length = unsafe { libc::proc_pidpath(process, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
+    let length =
+        unsafe { libc::proc_pidpath(process, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
     let path = std::str::from_utf8(buffer.get(..usize::try_from(length).ok()?)?).ok()?;
     PathBuf::from(path).canonicalize().ok()
 }

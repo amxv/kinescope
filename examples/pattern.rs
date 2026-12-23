@@ -8,36 +8,67 @@ use x11rb::wrapper::ConnectionExt as _;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let number = |i: usize, default: f64| args.get(i).and_then(|a| a.parse().ok()).unwrap_or(default);
+    let number =
+        |i: usize, default: f64| args.get(i).and_then(|a| a.parse().ok()).unwrap_or(default);
     let (conn, n) = x11rb::connect(None)?;
     let screen = &conn.setup().roots[n];
     let (w, h) = (screen.width_in_pixels, screen.height_in_pixels);
     let win = conn.generate_id()?;
-    conn.create_window(0, win, screen.root, 0, 0, w, h, 0, WindowClass::INPUT_OUTPUT, 0,
-        &CreateWindowAux::new().background_pixel(0x202830).override_redirect(1))?;
+    conn.create_window(
+        0,
+        win,
+        screen.root,
+        0,
+        0,
+        w,
+        h,
+        0,
+        WindowClass::INPUT_OUTPUT,
+        0,
+        &CreateWindowAux::new()
+            .background_pixel(0x202830)
+            .override_redirect(1),
+    )?;
     conn.map_window(win)?;
     let gc = conn.generate_id()?;
     conn.create_gc(gc, win, &CreateGCAux::new())?;
-    let fill = |color: u32, x: i16, y: i16, w: u16, h: u16| -> Result<(), Box<dyn std::error::Error>> {
-        conn.change_gc(gc, &ChangeGCAux::new().foreground(color))?;
-        conn.poly_fill_rectangle(win, gc, &[Rectangle { x, y, width: w, height: h }])?;
-        Ok(conn.sync()?)
+    let fill =
+        |color: u32, x: i16, y: i16, w: u16, h: u16| -> Result<(), Box<dyn std::error::Error>> {
+            conn.change_gc(gc, &ChangeGCAux::new().foreground(color))?;
+            conn.poly_fill_rectangle(
+                win,
+                gc,
+                &[Rectangle {
+                    x,
+                    y,
+                    width: w,
+                    height: h,
+                }],
+            )?;
+            Ok(conn.sync()?)
+        };
+    let unix = || {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64()
     };
-    let unix = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
     conn.sync()?;
     std::thread::sleep(Duration::from_millis(500));
     let frame = Duration::from_nanos(16_666_667);
     match args.first().map(String::as_str) {
-        Some("flash") => for i in 0..number(1, 20.0) as i32 {
-            let ms = number(2, 16.7);
-            let (x, y) = (40 + (i * 137 % 1000) as i16, 40 + (i * 89 % 600) as i16);
-            let at = unix();
-            fill(0xffffff, x, y, 90, 30)?;
-            std::thread::sleep(Duration::from_secs_f64(ms / 1000.0));
-            fill(0x202830, x, y, 90, 30)?;
-            println!("{at:.4} {:.1} {x} {y}", (unix() - at) * 1000.0);
-            std::thread::sleep(Duration::from_millis(400));
-        },
+        Some("flash") => {
+            for i in 0..number(1, 20.0) as i32 {
+                let ms = number(2, 16.7);
+                let (x, y) = (40 + (i * 137 % 1000) as i16, 40 + (i * 89 % 600) as i16);
+                let at = unix();
+                fill(0xffffff, x, y, 90, 30)?;
+                std::thread::sleep(Duration::from_secs_f64(ms / 1000.0));
+                fill(0x202830, x, y, 90, 30)?;
+                println!("{at:.4} {:.1} {x} {y}", (unix() - at) * 1000.0);
+                std::thread::sleep(Duration::from_millis(400));
+            }
+        }
         // Flashes that touch a column in which new text appears all the time.
         Some("busy") => {
             let ms = number(2, 50.0);
@@ -47,8 +78,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             while left > 0 {
                 n += 1;
                 let (row, word) = (n / 12 % 40, n % 12);
-                fill(0x202830, 90, (row * 20) as i16 + 4, if word == 0 { 400 } else { 0 }.max(1), 12)?;
-                fill(0x808080 + n * 77 % 0x7f7f7f, 90 + (word * 33) as i16, (row * 20) as i16 + 4, 5 + (n * 7 % 26) as u16, 12)?;
+                fill(
+                    0x202830,
+                    90,
+                    (row * 20) as i16 + 4,
+                    if word == 0 { 400 } else { 0 }.max(1),
+                    12,
+                )?;
+                fill(
+                    0x808080 + n * 77 % 0x7f7f7f,
+                    90 + (word * 33) as i16,
+                    (row * 20) as i16 + 4,
+                    5 + (n * 7 % 26) as u16,
+                    12,
+                )?;
                 match flash {
                     None if Instant::now() >= next => {
                         flash = Some((unix(), Instant::now()));
@@ -57,7 +100,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Some((at, since)) if since.elapsed().as_secs_f64() * 1000.0 >= ms => {
                         fill(0x202830, 490, 0, 90, h)?;
                         println!("{at:.4} {:.1} 500 -1", (unix() - at) * 1000.0);
-                        (flash, left, next) = (None, left - 1, Instant::now() + Duration::from_millis(400));
+                        (flash, left, next) =
+                            (None, left - 1, Instant::now() + Duration::from_millis(400));
                     }
                     _ => {}
                 }
@@ -75,24 +119,54 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             while left > 0 || next.elapsed().as_secs_f64() < 0.6 && next < Instant::now() {
                 let t = begin.elapsed().as_secs_f64();
                 conn.change_gc(gc, &ChangeGCAux::new().foreground(0x101418))?;
-                conn.poly_fill_rectangle(back, gc, &[Rectangle { x: 0, y: 0, width: w, height: h }])?;
+                conn.poly_fill_rectangle(
+                    back,
+                    gc,
+                    &[Rectangle {
+                        x: 0,
+                        y: 0,
+                        width: w,
+                        height: h,
+                    }],
+                )?;
                 conn.change_gc(gc, &ChangeGCAux::new().foreground(0x90a0b0))?;
-                let dots: Vec<Rectangle> = (0..90).map(|i| {
-                    let f = f64::from(i);
-                    let drift = |a: f64, b: f64, size: u16| ((f * a + t * (f * b % 90.0 - 45.0)).rem_euclid(f64::from(size))) as i16;
-                    Rectangle { x: drift(137.5, 37.0, w), y: drift(71.3, 53.0, h), width: 2, height: 2 }
-                }).collect();
+                let dots: Vec<Rectangle> = (0..90)
+                    .map(|i| {
+                        let f = f64::from(i);
+                        let drift = |a: f64, b: f64, size: u16| {
+                            ((f * a + t * (f * b % 90.0 - 45.0)).rem_euclid(f64::from(size))) as i16
+                        };
+                        Rectangle {
+                            x: drift(137.5, 37.0, w),
+                            y: drift(71.3, 53.0, h),
+                            width: 2,
+                            height: 2,
+                        }
+                    })
+                    .collect();
                 conn.poly_fill_rectangle(back, gc, &dots)?;
                 match flash {
-                    None if left > 0 && Instant::now() >= next => flash = Some((unix(), Instant::now())),
+                    None if left > 0 && Instant::now() >= next => {
+                        flash = Some((unix(), Instant::now()))
+                    }
                     Some((at, since)) if since.elapsed().as_secs_f64() * 1000.0 >= ms => {
                         println!("{at:.4} {:.1} 600 400", (unix() - at) * 1000.0);
-                        (flash, left, next) = (None, left - 1, Instant::now() + Duration::from_millis(400));
+                        (flash, left, next) =
+                            (None, left - 1, Instant::now() + Duration::from_millis(400));
                     }
                     _ => {}
                 }
                 if flash.is_some() {
-                    conn.poly_fill_rectangle(back, gc, &[Rectangle { x: 580, y: 390, width: 90, height: 40 }])?;
+                    conn.poly_fill_rectangle(
+                        back,
+                        gc,
+                        &[Rectangle {
+                            x: 580,
+                            y: 390,
+                            width: 90,
+                            height: 40,
+                        }],
+                    )?;
                 }
                 conn.copy_area(back, win, gc, 0, 0, 0, 0, w, h)?;
                 conn.sync()?;
@@ -108,14 +182,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             while start.elapsed().as_secs_f64() < number(1, 5.0) {
                 offset += step;
                 conn.change_gc(gc, &ChangeGCAux::new().foreground(0x202830))?;
-                conn.poly_fill_rectangle(back, gc, &[Rectangle { x: 0, y: 0, width: w, height: h }])?;
+                conn.poly_fill_rectangle(
+                    back,
+                    gc,
+                    &[Rectangle {
+                        x: 0,
+                        y: 0,
+                        width: w,
+                        height: h,
+                    }],
+                )?;
                 conn.change_gc(gc, &ChangeGCAux::new().foreground(0xd0d0d0))?;
-                let words: Vec<Rectangle> = (offset / 22..offset / 22 + i32::from(h) / 22 + 2).filter(|l| l % 4 != 0).flat_map(|line| {
-                    (0..14).map(move |i| Rectangle {
-                        x: (60 + i * 60 + (line * 13 + i * 7) % 20) as i16, y: (line * 22 - offset) as i16,
-                        width: (12 + (line * 31 + i * 17) % 38) as u16, height: 11,
+                let words: Vec<Rectangle> = (offset / 22..offset / 22 + i32::from(h) / 22 + 2)
+                    .filter(|l| l % 4 != 0)
+                    .flat_map(|line| {
+                        (0..14).map(move |i| Rectangle {
+                            x: (60 + i * 60 + (line * 13 + i * 7) % 20) as i16,
+                            y: (line * 22 - offset) as i16,
+                            width: (12 + (line * 31 + i * 17) % 38) as u16,
+                            height: 11,
+                        })
                     })
-                }).collect();
+                    .collect();
                 conn.poly_fill_rectangle(back, gc, &words)?;
                 conn.copy_area(back, win, gc, 0, 0, 0, 0, w, h)?;
                 conn.sync()?;
@@ -132,7 +220,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 x = (x + step) % (i32::from(w) - 80);
                 for (color, x, w) in [(0x202830, 0, w), (0x40c0ff, x as i16, 80)] {
                     conn.change_gc(gc, &ChangeGCAux::new().foreground(color))?;
-                    conn.poly_fill_rectangle(back, gc, &[Rectangle { x, y: 0, width: w, height: 80 }])?;
+                    conn.poly_fill_rectangle(
+                        back,
+                        gc,
+                        &[Rectangle {
+                            x,
+                            y: 0,
+                            width: w,
+                            height: 80,
+                        }],
+                    )?;
                 }
                 conn.copy_area(back, win, gc, 0, 0, 0, 300, w, 80)?;
                 conn.sync()?;
@@ -156,8 +253,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 i += 1;
                 let begin = Instant::now();
                 for row in 0..h / 20 {
-                    conn.change_gc(gc, &ChangeGCAux::new().foreground(((i * 3 + u32::from(row) * 7) * 0x010203) & 0xffffff))?;
-                    conn.poly_fill_rectangle(win, gc, &[Rectangle { x: 0, y: (row * 20) as i16, width: w, height: 20 }])?;
+                    conn.change_gc(
+                        gc,
+                        &ChangeGCAux::new()
+                            .foreground(((i * 3 + u32::from(row) * 7) * 0x010203) & 0xffffff),
+                    )?;
+                    conn.poly_fill_rectangle(
+                        win,
+                        gc,
+                        &[Rectangle {
+                            x: 0,
+                            y: (row * 20) as i16,
+                            width: w,
+                            height: 20,
+                        }],
+                    )?;
                 }
                 conn.sync()?;
                 std::thread::sleep(frame.saturating_sub(begin.elapsed()));

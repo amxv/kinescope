@@ -8,14 +8,17 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
 use objc2_core_foundation::{CFDictionary, CFRetained, CGRect, Type};
 use objc2_core_graphics::{
-    CGDisplayCopyDisplayMode, CGDisplayMode, CGEvent, CGPreflightScreenCaptureAccess, CGRectMakeWithDictionaryRepresentation,
-    CGRequestScreenCaptureAccess,
+    CGDisplayCopyDisplayMode, CGDisplayMode, CGEvent, CGPreflightScreenCaptureAccess,
+    CGRectMakeWithDictionaryRepresentation, CGRequestScreenCaptureAccess,
 };
 use objc2_core_media::{CMSampleBuffer, CMTime};
-use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSObject, NSObjectProtocol, NSString};
+use objc2_foundation::{
+    NSArray, NSDictionary, NSError, NSNumber, NSObject, NSObjectProtocol, NSString,
+};
 use objc2_screen_capture_kit::{
-    SCContentFilter, SCDisplay, SCFrameStatus, SCRunningApplication, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamDelegate,
-    SCStreamFrameInfoDirtyRects, SCStreamFrameInfoStatus, SCStreamOutput, SCStreamOutputType,
+    SCContentFilter, SCDisplay, SCFrameStatus, SCRunningApplication, SCShareableContent, SCStream,
+    SCStreamConfiguration, SCStreamDelegate, SCStreamFrameInfoDirtyRects, SCStreamFrameInfoStatus,
+    SCStreamOutput, SCStreamOutputType,
 };
 use std::sync::mpsc::{Sender, channel};
 
@@ -25,9 +28,17 @@ unsafe impl Send for Sample {}
 
 pub enum Message {
     /// Without `dirty`, all of the frame may be new.
-    Frame { sample: Sample, dirty: Option<Vec<CGRect>> },
+    Frame {
+        sample: Sample,
+        dirty: Option<Vec<CGRect>>,
+    },
     Audio(Audio, Sample),
-    Click { host: f64, x: f64, y: f64, right: bool },
+    Click {
+        host: f64,
+        x: f64,
+        y: f64,
+        right: bool,
+    },
     Failed(String),
     Stop,
 }
@@ -45,40 +56,65 @@ pub struct Display {
 
 pub fn displays() -> Result<Vec<Display>> {
     if !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
-        bail!("the app that runs kine may not record the screen. Allow it in System Settings, Privacy & Security, \
-               Screen & System Audio Recording, and start it again");
+        bail!(
+            "the app that runs kine may not record the screen. Allow it in System Settings, Privacy & Security, \
+               Screen & System Audio Recording, and start it again"
+        );
     }
-    struct Found(Retained<NSArray<SCDisplay>>, Retained<NSArray<SCRunningApplication>>);
+    struct Found(
+        Retained<NSArray<SCDisplay>>,
+        Retained<NSArray<SCRunningApplication>>,
+    );
     unsafe impl Send for Found {}
     let (sender, receiver) = channel();
-    let done = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
-        let result = match unsafe { content.as_ref() } {
-            Some(content) => Ok(unsafe { Found(content.displays(), content.applications()) }),
-            None => Err(text(error)),
-        };
-        let _ = sender.send(result);
-    });
+    let done = RcBlock::new(
+        move |content: *mut SCShareableContent, error: *mut NSError| {
+            let result = match unsafe { content.as_ref() } {
+                Some(content) => Ok(unsafe { Found(content.displays(), content.applications()) }),
+                None => Err(text(error)),
+            };
+            let _ = sender.send(result);
+        },
+    );
     unsafe { SCShareableContent::getShareableContentWithCompletionHandler(&done) };
-    let found = receiver.recv()?.map_err(|e| anyhow!("cannot list the displays: {e}"))?;
+    let found = receiver
+        .recv()?
+        .map_err(|e| anyhow!("cannot list the displays: {e}"))?;
     let pointer = CGEvent::new(None).map(|e| CGEvent::location(Some(&e)));
-    Ok(found.0.iter().map(|d| {
-        let (id, frame) = unsafe { (d.displayID(), d.frame()) };
-        let points = frame.size.width.max(1.0);
-        let mode = CGDisplayCopyDisplayMode(id);
-        let pixels = mode.map_or(points, |m| CGDisplayMode::pixel_width(Some(&m)) as f64);
-        // Hardware H.264 ends at 4096 pixels.
-        let scale = pixels.min(4096.0) / points;
-        let even = |v: f64| (v * scale).round() as usize & !1;
-        let has_pointer = pointer.is_some_and(|p| {
-            (frame.origin.x..frame.origin.x + frame.size.width).contains(&p.x)
-                && (frame.origin.y..frame.origin.y + frame.size.height).contains(&p.y)
-        });
-        Display { id, width: even(frame.size.width), height: even(frame.size.height), scale, frame, has_pointer, inner: d, apps: found.1.clone() }
-    }).collect())
+    Ok(found
+        .0
+        .iter()
+        .map(|d| {
+            let (id, frame) = unsafe { (d.displayID(), d.frame()) };
+            let points = frame.size.width.max(1.0);
+            let mode = CGDisplayCopyDisplayMode(id);
+            let pixels = mode.map_or(points, |m| CGDisplayMode::pixel_width(Some(&m)) as f64);
+            // Hardware H.264 ends at 4096 pixels.
+            let scale = pixels.min(4096.0) / points;
+            let even = |v: f64| (v * scale).round() as usize & !1;
+            let has_pointer = pointer.is_some_and(|p| {
+                (frame.origin.x..frame.origin.x + frame.size.width).contains(&p.x)
+                    && (frame.origin.y..frame.origin.y + frame.size.height).contains(&p.y)
+            });
+            Display {
+                id,
+                width: even(frame.size.width),
+                height: even(frame.size.height),
+                scale,
+                frame,
+                has_pointer,
+                inner: d,
+                apps: found.1.clone(),
+            }
+        })
+        .collect())
 }
 
 pub fn text(error: *mut NSError) -> String {
-    unsafe { error.as_ref() }.map_or_else(|| "unknown error".into(), |e| e.localizedDescription().to_string())
+    unsafe { error.as_ref() }.map_or_else(
+        || "unknown error".into(),
+        |e| e.localizedDescription().to_string(),
+    )
 }
 
 define_class!(
@@ -116,19 +152,30 @@ define_class!(
 fn inspect(sample: &CMSampleBuffer) -> Option<Option<Vec<CGRect>>> {
     let list = unsafe { sample.sample_attachments_array(false) }?;
     // Core Foundation and Foundation collections are the same objects.
-    let list: &NSArray<NSDictionary<NSString, AnyObject>> = unsafe { &*CFRetained::as_ptr(&list).as_ptr().cast() };
+    let list: &NSArray<NSDictionary<NSString, AnyObject>> =
+        unsafe { &*CFRetained::as_ptr(&list).as_ptr().cast() };
     let info = list.firstObject()?;
-    let status = info.objectForKey(unsafe { SCStreamFrameInfoStatus })?.downcast::<NSNumber>().ok()?;
+    let status = info
+        .objectForKey(unsafe { SCStreamFrameInfoStatus })?
+        .downcast::<NSNumber>()
+        .ok()?;
     if status.integerValue() != SCFrameStatus::Complete.0 {
         return None;
     }
-    let areas = info.objectForKey(unsafe { SCStreamFrameInfoDirtyRects }).and_then(|a| a.downcast::<NSArray>().ok());
-    Some(areas.and_then(|areas| areas.iter().map(|a| {
-        let entry = a.downcast::<NSDictionary>().ok()?;
-        let entry: &CFDictionary = unsafe { &*Retained::as_ptr(&entry).cast() };
-        let mut r = CGRect::default();
-        unsafe { CGRectMakeWithDictionaryRepresentation(Some(entry), &mut r) }.then_some(r)
-    }).collect()))
+    let areas = info
+        .objectForKey(unsafe { SCStreamFrameInfoDirtyRects })
+        .and_then(|a| a.downcast::<NSArray>().ok());
+    Some(areas.and_then(|areas| {
+        areas
+            .iter()
+            .map(|a| {
+                let entry = a.downcast::<NSDictionary>().ok()?;
+                let entry: &CFDictionary = unsafe { &*Retained::as_ptr(&entry).cast() };
+                let mut r = CGRect::default();
+                unsafe { CGRectMakeWithDictionaryRepresentation(Some(entry), &mut r) }.then_some(r)
+            })
+            .collect()
+    }))
 }
 
 pub struct Stream {
@@ -144,14 +191,25 @@ impl Stream {
         let receiver: Retained<Receiver> = unsafe { msg_send![super(receiver), init] };
         let queue = DispatchQueue::new("kinescope.capture", None);
         let stream = unsafe {
-            let left_out: Vec<_> = display.apps.iter().filter(|a| Some(a.processID()) == options.exclude).collect();
-            let filter = SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(SCContentFilter::alloc(),
-                &display.inner, &NSArray::from_retained_slice(&left_out), &NSArray::new());
+            let left_out: Vec<_> = display
+                .apps
+                .iter()
+                .filter(|a| Some(a.processID()) == options.exclude)
+                .collect();
+            let filter = SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(
+                SCContentFilter::alloc(),
+                &display.inner,
+                &NSArray::from_retained_slice(&left_out),
+                &NSArray::new(),
+            );
             let c = SCStreamConfiguration::new();
             c.setWidth(display.width);
             c.setHeight(display.height);
             // A cap near the display's own rate would skip every other frame, so there is none by default.
-            c.setMinimumFrameInterval(CMTime::with_seconds(options.max_fps.map_or(0.0, |f| 1.0 / f), 1_000_000));
+            c.setMinimumFrameInterval(CMTime::with_seconds(
+                options.max_fps.map_or(0.0, |f| 1.0 / f),
+                1_000_000,
+            ));
             c.setPixelFormat(u32::from_be_bytes(*b"BGRA"));
             c.setQueueDepth(8);
             // The pointer would look like a change everywhere it goes.
@@ -161,7 +219,12 @@ impl Stream {
             c.setSampleRate(48_000);
             c.setChannelCount(2);
             let delegate = ProtocolObject::from_ref(&*receiver);
-            SCStream::initWithFilter_configuration_delegate(SCStream::alloc(), &filter, &c, Some(delegate))
+            SCStream::initWithFilter_configuration_delegate(
+                SCStream::alloc(),
+                &filter,
+                &c,
+                Some(delegate),
+            )
         };
         let mut kinds = vec![SCStreamOutputType::Screen];
         kinds.extend(options.audio.iter().map(|a| match a {
@@ -169,16 +232,33 @@ impl Stream {
             Audio::Microphone => SCStreamOutputType::Microphone,
         }));
         for kind in kinds {
-            unsafe { stream.addStreamOutput_type_sampleHandlerQueue_error(ProtocolObject::from_ref(&*receiver), kind, Some(&queue)) }
-                .map_err(|e| anyhow!("{}", e.localizedDescription()))?;
+            unsafe {
+                stream.addStreamOutput_type_sampleHandlerQueue_error(
+                    ProtocolObject::from_ref(&*receiver),
+                    kind,
+                    Some(&queue),
+                )
+            }
+            .map_err(|e| anyhow!("{}", e.localizedDescription()))?;
         }
         let (sender, started) = channel();
         let done = RcBlock::new(move |error: *mut NSError| {
-            let _ = sender.send(if error.is_null() { Ok(()) } else { Err(text(error)) });
+            let _ = sender.send(if error.is_null() {
+                Ok(())
+            } else {
+                Err(text(error))
+            });
         });
         unsafe { stream.startCaptureWithCompletionHandler(Some(&done)) };
-        started.recv()?.map_err(|e| anyhow!(e)).context("cannot start recording")?;
-        Ok(Self { stream, _receiver: receiver, started_at: super::host_now() })
+        started
+            .recv()?
+            .map_err(|e| anyhow!(e))
+            .context("cannot start recording")?;
+        Ok(Self {
+            stream,
+            _receiver: receiver,
+            started_at: super::host_now(),
+        })
     }
 
     pub fn stop(self) {

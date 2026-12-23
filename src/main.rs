@@ -29,9 +29,18 @@ enum Command {
     /// List the displays that can be recorded.
     Displays,
     /// Print what happened in a clip.
-    Show { clip: PathBuf, #[arg(long)] json: bool },
+    Show {
+        clip: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
     /// Save one moment of a clip as a PNG.
-    Frame { clip: PathBuf, #[arg(long)] at: f64, output: PathBuf },
+    Frame {
+        clip: PathBuf,
+        #[arg(long)]
+        at: f64,
+        output: PathBuf,
+    },
     /// Put the stills of a clip on one picture, at most 20, and print their times.
     Sheet { clip: PathBuf, output: PathBuf },
     /// Test a clip. Exit status 0 if true, 3 if false.
@@ -95,9 +104,13 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command {
         Command::Record(args) => record(args)?,
-        Command::Displays => system::displays()?.iter().for_each(|(id, about)| println!("{id}  {about}")),
+        Command::Displays => system::displays()?
+            .iter()
+            .for_each(|(id, about)| println!("{id}  {about}")),
         Command::Show { clip, json } => show(&clip, json)?,
-        Command::Frame { clip, at, output } => system::frame(&clip.join("video.mp4"), at)?.save(&output)?,
+        Command::Frame { clip, at, output } => {
+            system::frame(&clip.join("video.mp4"), at)?.save(&output)?
+        }
         Command::Sheet { clip, output } => sheet(&clip, &output)?,
         Command::Assert(args) => return assert(&args),
     }
@@ -106,17 +119,32 @@ fn run(cli: Cli) -> Result<ExitCode> {
 
 fn event(kind: &str, folder: &Path) -> Result<()> {
     let mut out = std::io::stdout().lock();
-    writeln!(out, "{}", serde_json::json!({ "event": kind, "clip": folder }))?;
+    writeln!(
+        out,
+        "{}",
+        serde_json::json!({ "event": kind, "clip": folder })
+    )?;
     Ok(out.flush()?)
 }
 
 fn record(args: Record) -> Result<()> {
     let positive = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && v > 0.0);
-    if !positive(args.seconds) || !positive(args.until_still) || args.max_fps.is_some_and(|f| !(1.0..=240.0).contains(&f)) {
+    if !positive(args.seconds)
+        || !positive(args.until_still)
+        || args.max_fps.is_some_and(|f| !(1.0..=240.0).contains(&f))
+    {
         bail!("times must be above 0 and --max-fps from 1 to 240");
     }
-    let name = || format!("kine-{}-{}", (clip::unix_time() * 1000.0) as u64, std::process::id());
-    let folder = args.output.unwrap_or_else(|| std::env::temp_dir().join(name()));
+    let name = || {
+        format!(
+            "kine-{}-{}",
+            (clip::unix_time() * 1000.0) as u64,
+            std::process::id()
+        )
+    };
+    let folder = args
+        .output
+        .unwrap_or_else(|| std::env::temp_dir().join(name()));
     std::fs::create_dir(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
     let folder = folder.canonicalize()?;
     std::fs::create_dir(folder.join("stills"))?;
@@ -128,7 +156,10 @@ fn record(args: Record) -> Result<()> {
     if args.stop_with_parent {
         system::stop_with_parent(trigger.try_clone()?);
     }
-    let audio = [(args.system_audio, Audio::System), (args.microphone, Audio::Microphone)];
+    let audio = [
+        (args.system_audio, Audio::System),
+        (args.microphone, Audio::Microphone),
+    ];
     let options = Options {
         display: args.display,
         seconds: args.seconds,
@@ -138,7 +169,13 @@ fn record(args: Record) -> Result<()> {
         exclude: args.exclude,
         audio: audio.into_iter().filter(|a| a.0).map(|a| a.1).collect(),
     };
-    let recorded = system::record(&options, &folder, stop, || if args.events { event("ready", &folder) } else { Ok(()) });
+    let recorded = system::record(&options, &folder, stop, || {
+        if args.events {
+            event("ready", &folder)
+        } else {
+            Ok(())
+        }
+    });
     let recorded = match recorded {
         Ok(r) => r,
         Err(error) => {
@@ -166,15 +203,25 @@ fn record(args: Record) -> Result<()> {
         stills: recorded.stills,
         clicks: recorded.clicks,
     };
-    std::fs::write(folder.join("timeline.json"), serde_json::to_vec_pretty(&timeline)?)?;
-    if args.events { event("complete", &folder)? } else { println!("{}", folder.display()) }
+    std::fs::write(
+        folder.join("timeline.json"),
+        serde_json::to_vec_pretty(&timeline)?,
+    )?;
+    if args.events {
+        event("complete", &folder)?
+    } else {
+        println!("{}", folder.display())
+    }
     Ok(())
 }
 
 fn cpu_seconds() -> f64 {
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
     unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) };
-    [usage.ru_utime, usage.ru_stime].iter().map(|t| t.tv_sec as f64 + t.tv_usec as f64 / 1e6).sum()
+    [usage.ru_utime, usage.ru_stime]
+        .iter()
+        .map(|t| t.tv_sec as f64 + t.tv_usec as f64 / 1e6)
+        .sum()
 }
 
 fn show(clip: &Path, json: bool) -> Result<()> {
@@ -183,34 +230,72 @@ fn show(clip: &Path, json: bool) -> Result<()> {
         println!("{}", serde_json::to_string(&t)?);
         return Ok(());
     }
-    println!("{:.1}s, {}x{}, {} frames, {} KB", t.seconds, t.width, t.height, t.frames, t.video_bytes / 1000);
+    println!(
+        "{:.1}s, {}x{}, {} frames, {} KB",
+        t.seconds,
+        t.width,
+        t.height,
+        t.frames,
+        t.video_bytes / 1000
+    );
     if t.animated > 0 {
-        println!("{} small flickers belong to an animation and are not listed", t.animated);
+        println!(
+            "{} small flickers belong to an animation and are not listed",
+            t.animated
+        );
     }
     let mut lines: Vec<(f64, String)> = vec![];
     let place = |r: &analyze::Rect| format!("{}x{} at {},{}", r.w, r.h, r.x, r.y);
     for a in &t.activities {
-        lines.push((a.start, format!("changed for {:.2}s, {} frames, {}", a.end - a.start, a.frames, place(&a.area))));
+        lines.push((
+            a.start,
+            format!(
+                "changed for {:.2}s, {} frames, {}",
+                a.end - a.start,
+                a.frames,
+                place(&a.area)
+            ),
+        ));
     }
     for f in &t.flickers {
-        lines.push((f.at, format!("FLICKER for {:.0} ms, {}", f.seconds * 1000.0, place(&f.area))));
+        lines.push((
+            f.at,
+            format!(
+                "FLICKER for {:.0} ms, {}",
+                f.seconds * 1000.0,
+                place(&f.area)
+            ),
+        ));
     }
     let notes = clip::notes(clip)?;
     for p in &notes.speech {
         lines.push((p.at, format!("said: {}", p.text)));
     }
     for c in &notes.clicks {
-        lines.push((c.at, format!("{}clicked {}", if c.right { "right-" } else { "" }, c.on)));
+        lines.push((
+            c.at,
+            format!("{}clicked {}", if c.right { "right-" } else { "" }, c.on),
+        ));
     }
     // The same clicks, but without names.
     for c in t.clicks.iter().filter(|_| notes.clicks.is_empty()) {
-        lines.push((c.at, format!("{}click at {:.0},{:.0}", if c.right { "right " } else { "" }, c.x, c.y)));
+        lines.push((
+            c.at,
+            format!(
+                "{}click at {:.0},{:.0}",
+                if c.right { "right " } else { "" },
+                c.x,
+                c.y
+            ),
+        ));
     }
     for s in &t.stills {
         lines.push((s.at, format!("settled, {}", s.path)));
     }
     lines.sort_by(|a, b| a.0.total_cmp(&b.0));
-    lines.iter().for_each(|(at, text)| println!("{at:8.3}  {text}"));
+    lines
+        .iter()
+        .for_each(|(at, text)| println!("{at:8.3}  {text}"));
     Ok(())
 }
 
@@ -221,12 +306,23 @@ fn sheet(clip: &Path, output: &Path) -> Result<()> {
         bail!("the screen never settled in this clip, use `kine frame`");
     }
     let count = stills.len().min(MOST);
-    let chosen: Vec<_> = (0..count).map(|i| &stills[i * (stills.len() - 1) / count.saturating_sub(1).max(1)]).collect();
-    let pictures = chosen.iter().map(|s| Picture::open(&clip.join(&s.path))).collect::<Result<Vec<_>>>()?;
+    let chosen: Vec<_> = (0..count)
+        .map(|i| &stills[i * (stills.len() - 1) / count.saturating_sub(1).max(1)])
+        .collect();
+    let pictures = chosen
+        .iter()
+        .map(|s| Picture::open(&clip.join(&s.path)))
+        .collect::<Result<Vec<_>>>()?;
     let columns = if count <= 4 { 2 } else { 4 };
     Picture::sheet(&pictures, columns, 1600 / columns).save(output)?;
-    println!("{columns} across, from the top left: {}",
-        chosen.iter().map(|s| format!("{:.2}s", s.at)).collect::<Vec<_>>().join(", "));
+    println!(
+        "{columns} across, from the top left: {}",
+        chosen
+            .iter()
+            .map(|s| format!("{:.2}s", s.at))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     Ok(())
 }
 
@@ -237,11 +333,19 @@ fn assert(args: &Assert) -> Result<ExitCode> {
     let t = load(&args.clip)?;
     let mut failures = vec![];
     if args.no_flicker {
-        failures.extend(t.flickers.iter().map(|f| format!("flicker at {:.3}s for {:.0} ms", f.at, f.seconds * 1000.0)));
+        failures.extend(
+            t.flickers
+                .iter()
+                .map(|f| format!("flicker at {:.3}s for {:.0} ms", f.at, f.seconds * 1000.0)),
+        );
     }
     if let Some(limit) = args.settles_within {
-        failures.extend(t.activities.iter().filter(|a| a.end - a.start > limit)
-            .map(|a| format!("changes from {:.3}s took {:.2}s", a.start, a.end - a.start)));
+        failures.extend(
+            t.activities
+                .iter()
+                .filter(|a| a.end - a.start > limit)
+                .map(|a| format!("changes from {:.3}s took {:.2}s", a.start, a.end - a.start)),
+        );
     }
     failures.iter().for_each(|f| println!("{f}"));
     Ok(ExitCode::from(if failures.is_empty() { 0 } else { 3 }))

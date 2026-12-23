@@ -1,2 +1,5 @@
 /target
+/dist
 /bench/out
+__pycache__/
+.DS_Store

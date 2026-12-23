@@ -34,7 +34,10 @@ impl Update {
 pub enum Message {
     Update(Update),
     /// The screen after it settled, as BGRX.
-    Still { at: f64, pixels: Vec<u8> },
+    Still {
+        at: f64,
+        pixels: Vec<u8>,
+    },
 }
 
 struct Shm {
@@ -60,7 +63,11 @@ impl Shm {
             // The segment goes away with its last user, also after a crash.
             libc::shmctl(handle, libc::IPC_RMID, std::ptr::null_mut());
             attached.context("the X server cannot share memory with kine")?;
-            Ok(Self { id, ptr: ptr.cast(), len })
+            Ok(Self {
+                id,
+                ptr: ptr.cast(),
+                len,
+            })
         }
     }
 
@@ -91,48 +98,109 @@ impl Screen {
         let screen = &conn.setup().roots[number];
         let root = screen.root;
         // H.264 needs even sizes.
-        let (width, height) = (screen.width_in_pixels as usize & !1, screen.height_in_pixels as usize & !1);
-        let bits = conn.setup().pixmap_formats.iter().find(|f| f.depth == screen.root_depth).map(|f| f.bits_per_pixel);
+        let (width, height) = (
+            screen.width_in_pixels as usize & !1,
+            screen.height_in_pixels as usize & !1,
+        );
+        let bits = conn
+            .setup()
+            .pixmap_formats
+            .iter()
+            .find(|f| f.depth == screen.root_depth)
+            .map(|f| f.bits_per_pixel);
         if bits != Some(32) || conn.setup().image_byte_order != ImageOrder::LSB_FIRST {
             bail!("this display's pixel format is not supported, use a 24-bit display");
         }
-        conn.damage_query_version(1, 1)?.reply().context("the display has no DAMAGE extension")?;
-        conn.xfixes_query_version(5, 0)?.reply().context("the display has no XFIXES extension")?;
+        conn.damage_query_version(1, 1)?
+            .reply()
+            .context("the display has no DAMAGE extension")?;
+        conn.xfixes_query_version(5, 0)?
+            .reply()
+            .context("the display has no XFIXES extension")?;
         let shm = Shm::new(&conn, width * height * 4)?;
         let (damage, region) = (conn.generate_id()?, conn.generate_id()?);
         conn.xfixes_create_region(region, &[])?;
         conn.damage_create(damage, root, ReportLevel::NON_EMPTY)?;
         conn.flush()?;
-        Ok(Self { conn, root, width, height, shm, damage, region })
+        Ok(Self {
+            conn,
+            root,
+            width,
+            height,
+            shm,
+            damage,
+            region,
+        })
     }
 
     fn grab(&self, r: Rect) -> Result<()> {
-        self.conn.shm_get_image(self.root, r.x as i16, r.y as i16, r.w as u16, r.h as u16, !0,
-            ImageFormat::Z_PIXMAP.into(), self.shm.id, 0)?.reply()
+        self.conn
+            .shm_get_image(
+                self.root,
+                r.x as i16,
+                r.y as i16,
+                r.w as u16,
+                r.h as u16,
+                !0,
+                ImageFormat::Z_PIXMAP.into(),
+                self.shm.id,
+                0,
+            )?
+            .reply()
             .context("cannot read the screen; was the display resized?")?;
         Ok(())
     }
 
     /// Takes the reported damage as rectangles that fit the canvas' tiles.
     fn take_damage(&self, canvas: &Canvas) -> Result<Vec<Rect>> {
-        self.conn.damage_subtract(self.damage, x11rb::NONE, self.region)?;
-        let parts = self.conn.xfixes_fetch_region(self.region)?.reply()?.rectangles;
-        let mut out: Vec<Rect> = parts.iter()
-            .filter_map(|r| canvas.tiles(r.x.into(), r.y.into(), r.width as isize, r.height as isize)).collect();
+        self.conn
+            .damage_subtract(self.damage, x11rb::NONE, self.region)?;
+        let parts = self
+            .conn
+            .xfixes_fetch_region(self.region)?
+            .reply()?
+            .rectangles;
+        let mut out: Vec<Rect> = parts
+            .iter()
+            .filter_map(|r| {
+                canvas.tiles(r.x.into(), r.y.into(), r.width as isize, r.height as isize)
+            })
+            .collect();
         merge(&mut out);
         Ok(out)
     }
 
     /// Runs until a limit or a signal ends it. `send` returns false when the receiver is gone.
-    pub fn run(self, limits: &Options, stop: i32, mut ready: impl FnMut() -> Result<()>,
-               mut send: impl FnMut(Message) -> bool) -> Result<(Analyzer, f64)> {
-        let full = Rect { x: 0, y: 0, w: self.width, h: self.height };
-        self.conn.damage_subtract(self.damage, x11rb::NONE, x11rb::NONE)?;
+    pub fn run(
+        self,
+        limits: &Options,
+        stop: i32,
+        mut ready: impl FnMut() -> Result<()>,
+        mut send: impl FnMut(Message) -> bool,
+    ) -> Result<(Analyzer, f64)> {
+        let full = Rect {
+            x: 0,
+            y: 0,
+            w: self.width,
+            h: self.height,
+        };
+        self.conn
+            .damage_subtract(self.damage, x11rb::NONE, x11rb::NONE)?;
         self.grab(full)?;
         let start = Instant::now();
-        let mut first = Update { at: 0.0, tiles: vec![], pixels: Vec::with_capacity(self.shm.len) };
-        let source = Pixels { data: self.shm.bytes(), stride: self.width * 4, x: 0, y: 0 };
-        let (mut canvas, mut analyzer) = Canvas::start(self.width, self.height, source, |r, row| first.push(r, row));
+        let mut first = Update {
+            at: 0.0,
+            tiles: vec![],
+            pixels: Vec::with_capacity(self.shm.len),
+        };
+        let source = Pixels {
+            data: self.shm.bytes(),
+            stride: self.width * 4,
+            x: 0,
+            y: 0,
+        };
+        let (mut canvas, mut analyzer) =
+            Canvas::start(self.width, self.height, source, |r, row| first.push(r, row));
         let mut changes = vec![];
         send(Message::Update(first));
         ready()?;
@@ -158,12 +226,23 @@ impl Screen {
             if dirty && now >= due {
                 dirty = false;
                 last_grab = Some(now);
-                let mut update = Update { at: (now - start).as_secs_f64(), tiles: vec![], pixels: vec![] };
+                let mut update = Update {
+                    at: (now - start).as_secs_f64(),
+                    tiles: vec![],
+                    pixels: vec![],
+                };
                 changes.clear();
                 for r in self.take_damage(&canvas)? {
                     self.grab(r)?;
-                    let source = Pixels { data: self.shm.bytes(), stride: r.w * 4, x: r.x, y: r.y };
-                    canvas.absorb(r, source, &analyzer, &mut changes, |r, row| update.push(r, row));
+                    let source = Pixels {
+                        data: self.shm.bytes(),
+                        stride: r.w * 4,
+                        x: r.x,
+                        y: r.y,
+                    };
+                    canvas.absorb(r, source, &analyzer, &mut changes, |r, row| {
+                        update.push(r, row)
+                    });
                 }
                 if !changes.is_empty() {
                     analyzer.push(update.at, &changes);
@@ -179,7 +258,10 @@ impl Screen {
                 unsettled = false;
                 if stills < limits.max_stills {
                     stills += 1;
-                    send(Message::Still { at: (last_change - start).as_secs_f64(), pixels: canvas.pixels.clone() });
+                    send(Message::Still {
+                        at: (last_change - start).as_secs_f64(),
+                        pixels: canvas.pixels.clone(),
+                    });
                 }
             }
             let wake = [
@@ -187,7 +269,10 @@ impl Screen {
                 quiet.map(|q| last_change + q),
                 dirty.then_some(due),
                 unsettled.then_some(last_change + settle),
-            ].into_iter().flatten().min();
+            ]
+            .into_iter()
+            .flatten()
+            .min();
             self.conn.flush()?;
             if wait(self.conn.stream().as_raw_fd(), stop, wake)? {
                 break;
@@ -199,9 +284,16 @@ impl Screen {
 
 /// Sleeps until the server writes, a signal arrives (true) or `wake` has come.
 fn wait(server: i32, stop: i32, wake: Option<Instant>) -> Result<bool> {
-    let mut fds = [server, stop].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+    let mut fds = [server, stop].map(|fd| libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    });
     let left = wake.map(|w| w.saturating_duration_since(Instant::now()));
-    let time = left.map(|d| libc::timespec { tv_sec: d.as_secs() as _, tv_nsec: d.subsec_nanos() as _ });
+    let time = left.map(|d| libc::timespec {
+        tv_sec: d.as_secs() as _,
+        tv_nsec: d.subsec_nanos() as _,
+    });
     let time = time.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
     let got = unsafe { libc::ppoll(fds.as_mut_ptr(), 2, time, std::ptr::null()) };
     if got < 0 {

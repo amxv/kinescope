@@ -2,7 +2,15 @@
 name = "kinescope"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100.1"
 description = "Record a screen so an agent can check what changed, when and where"
+license = "Apache-2.0"
+repository = "https://github.com/amxv/kinescope"
+readme = "README.md"
+keywords = ["cli", "screen", "recording", "video", "agents"]
+categories = ["command-line-utilities", "multimedia::video"]
+# Releases are archives on GitHub, not crates.
+publish = false
 
 [[bin]]
 name = "kine"
@@ -17,8 +25,13 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 signal-hook = "0.4.6"
 
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
 [profile.release]
-debug = "line-tables-only"
+strip = "symbols"
 
 [profile.dev.package."*"]
 opt-level = 3

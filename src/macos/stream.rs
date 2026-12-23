@@ -6,7 +6,7 @@ use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
-use objc2_core_foundation::{CFDictionary, CFRetained, CGRect, Type};
+use objc2_core_foundation::{CFDictionary, CFRetained, CGPoint, CGRect, Type};
 use objc2_core_graphics::{
     CGDisplayCopyDisplayMode, CGDisplayMode, CGEvent, CGPreflightScreenCaptureAccess,
     CGRectMakeWithDictionaryRepresentation, CGRequestScreenCaptureAccess,
@@ -54,6 +54,35 @@ pub struct Display {
     apps: Retained<NSArray<SCRunningApplication>>,
 }
 
+impl Display {
+    pub fn contains(&self, p: CGPoint) -> bool {
+        let f = self.frame;
+        (f.origin.x..f.origin.x + f.size.width).contains(&p.x)
+            && (f.origin.y..f.origin.y + f.size.height).contains(&p.y)
+    }
+
+    fn filter(&self, exclude: Option<i32>) -> Retained<SCContentFilter> {
+        let left_out: Vec<_> = self
+            .apps
+            .iter()
+            .filter(|a| Some(unsafe { a.processID() }) == exclude)
+            .collect();
+        unsafe {
+            SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(
+                SCContentFilter::alloc(),
+                &self.inner,
+                &NSArray::from_retained_slice(&left_out),
+                &NSArray::new(),
+            )
+        }
+    }
+}
+
+/// Where the pointer is, from the top left of the first display.
+pub fn pointer() -> Option<CGPoint> {
+    CGEvent::new(None).map(|e| CGEvent::location(Some(&e)))
+}
+
 pub fn displays() -> Result<Vec<Display>> {
     if !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
         bail!(
@@ -80,7 +109,7 @@ pub fn displays() -> Result<Vec<Display>> {
     let found = receiver
         .recv()?
         .map_err(|e| anyhow!("cannot list the displays: {e}"))?;
-    let pointer = CGEvent::new(None).map(|e| CGEvent::location(Some(&e)));
+    let pointer = pointer();
     Ok(found
         .0
         .iter()
@@ -92,20 +121,18 @@ pub fn displays() -> Result<Vec<Display>> {
             // Hardware H.264 ends at 4096 pixels.
             let scale = pixels.min(4096.0) / points;
             let even = |v: f64| (v * scale).round() as usize & !1;
-            let has_pointer = pointer.is_some_and(|p| {
-                (frame.origin.x..frame.origin.x + frame.size.width).contains(&p.x)
-                    && (frame.origin.y..frame.origin.y + frame.size.height).contains(&p.y)
-            });
-            Display {
+            let mut display = Display {
                 id,
                 width: even(frame.size.width),
                 height: even(frame.size.height),
                 scale,
                 frame,
-                has_pointer,
+                has_pointer: false,
                 inner: d,
                 apps: found.1.clone(),
-            }
+            };
+            display.has_pointer = pointer.is_some_and(|p| display.contains(p));
+            display
         })
         .collect())
 }
@@ -191,20 +218,12 @@ impl Stream {
         let receiver: Retained<Receiver> = unsafe { msg_send![super(receiver), init] };
         let queue = DispatchQueue::new("kinescope.capture", None);
         let stream = unsafe {
-            let left_out: Vec<_> = display
-                .apps
-                .iter()
-                .filter(|a| Some(a.processID()) == options.exclude)
-                .collect();
-            let filter = SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(
-                SCContentFilter::alloc(),
-                &display.inner,
-                &NSArray::from_retained_slice(&left_out),
-                &NSArray::new(),
-            );
+            let filter = display.filter(options.exclude);
             let c = SCStreamConfiguration::new();
             c.setWidth(display.width);
             c.setHeight(display.height);
+            // Another display is fitted into the size of the first.
+            c.setScalesToFit(options.follow);
             // A cap near the display's own rate would skip every other frame, so there is none by default.
             c.setMinimumFrameInterval(CMTime::with_seconds(
                 options.max_fps.map_or(0.0, |f| 1.0 / f),
@@ -259,6 +278,24 @@ impl Stream {
             _receiver: receiver,
             started_at: super::host_now(),
         })
+    }
+
+    /// Goes on with another display, in the same size.
+    pub fn show(&self, display: &Display, exclude: Option<i32>) -> Result<()> {
+        let (sender, done) = channel();
+        let answer = RcBlock::new(move |error: *mut NSError| {
+            let _ = sender.send(if error.is_null() {
+                Ok(())
+            } else {
+                Err(text(error))
+            });
+        });
+        unsafe {
+            self.stream
+                .updateContentFilter_completionHandler(&display.filter(exclude), Some(&answer))
+        };
+        done.recv_timeout(std::time::Duration::from_secs(5))?
+            .map_err(|e| anyhow!(e))
     }
 
     pub fn stop(self) {

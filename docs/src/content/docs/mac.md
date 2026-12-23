@@ -22,6 +22,14 @@ kine record clip --display 2
 
 Use the number that `kine displays` prints first in each line.
 
+To take along whichever display you are working on:
+
+```sh
+kine record clip --follow
+```
+
+When the pointer has been on another display for a quarter of a second, the video goes on with that one. The size of the video stays that of the first display, and another one is fitted into it. `kine show` says when it changed.
+
 ## Sound
 
 ```sh

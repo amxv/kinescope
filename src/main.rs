@@ -66,6 +66,9 @@ struct Record {
     /// A display from `kine displays`. By default the one with the pointer, or $DISPLAY on Linux.
     #[arg(long)]
     display: Option<String>,
+    /// Go along when the pointer moves to another display, on a Mac.
+    #[arg(long)]
+    follow: bool,
     /// Also record what the computer plays.
     #[arg(long)]
     system_audio: bool,
@@ -176,6 +179,7 @@ fn record(args: Record) -> Result<()> {
     ];
     let options = Options {
         display: args.display,
+        follow: args.follow,
         seconds: args.seconds,
         until_still: args.until_still,
         max_fps: args.max_fps,
@@ -206,6 +210,7 @@ fn record(args: Record) -> Result<()> {
         width: recorded.width,
         height: recorded.height,
         scale: recorded.scale,
+        displays: recorded.displays,
         frames: recorded.frames,
         merged_frames: recorded.merged,
         video_bytes: std::fs::metadata(folder.join("video.mp4"))?.len(),
@@ -279,6 +284,12 @@ fn show(clip: &Path, json: bool) -> Result<()> {
                 f.seconds * 1000.0,
                 place(&f.area)
             ),
+        ));
+    }
+    for d in t.displays.iter().skip(1) {
+        lines.push((
+            d.at,
+            format!("shows display {} from here on, {}", d.id, place(&d.area)),
         ));
     }
     let notes = clip::notes(clip)?;

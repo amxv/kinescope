@@ -24,7 +24,8 @@ Times are seconds from the start of the video. Places are pixels of the video, f
 | `started_at` | Unix time of second 0. Add a time from the clip to find it in a log. |
 | `seconds` | Length |
 | `width`, `height` | Size of the video |
-| `scale` | Pixels per point: 2 on a Retina display |
+| `scale` | Pixels per point of the first display: 2 on a Retina display |
+| `displays` | On a Mac, the displays that the video shows, one entry for each change: `at`, `id`, `scale` and the `area` it fills. `scale` is pixels of the video per point of that display. |
 | `frames` | Frames in the video, one for each change |
 | `merged_frames` | Changes that share a frame with the next one because encoding fell behind |
 | `video_bytes` | Size of the video |

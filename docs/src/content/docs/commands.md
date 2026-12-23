@@ -21,6 +21,7 @@ Records a display into the folder `CLIP`, which must not exist yet. Without a na
 | `--until-still N` | Stop once nothing has changed for N seconds. |
 | `--events` | Print a line of JSON when the recording is `ready` and when it is `complete`. |
 | `--display ID` | Record this display from `kine displays`. By default the one with the pointer on a Mac, and `$DISPLAY` on Linux. |
+| `--follow` | Mac only: when the pointer moves to another display, go on with that one. |
 | `--max-fps N` | Capture at most N frames in a second, from 1 to 240. By default 60 on Linux, and as many as the display shows on a Mac. |
 | `--stop-with-parent` | Stop when the program that started kine ends. |
 | `--system-audio` | Mac only: also record what the computer plays. |
@@ -46,6 +47,7 @@ Prints what happened, in the order of time:
 | `changed for 0.32s, 3 frames, 944x720 at 160,0` | The screen kept changing from here on for 0.32 seconds, in this part of it |
 | `FLICKER for 40 ms, 288x320 at 768,64` | This part changed and was exactly as before 40 ms later |
 | `settled, stills/000.873.png` | The screen was quiet, and this is what it showed |
+| `shows display 1 from here on, 1728x1080 at 96,0` | The recording went along to another display, which fills this part of the video |
 | `click at 540,310` | A click, on a Mac and if permitted |
 | `said:`, `clicked` | What an app added with [notes.json](/docs/clip-format#notesjson) |
 

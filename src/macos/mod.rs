@@ -7,10 +7,10 @@ mod stream;
 
 use crate::analyze::{Rect, SETTLE_SECONDS};
 use crate::canvas::{Canvas, Pixels, merge};
-use crate::clip::{Click, Options, Recorded, Still, unix_time};
+use crate::clip::{Click, Options, Recorded, Shown, Still, unix_time};
 use crate::picture::still;
 use anyhow::{Context, Result, anyhow, bail};
-use objc2_core_foundation::CGRect;
+use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_core_media::CMClock;
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
@@ -53,7 +53,7 @@ pub fn record(
 ) -> Result<Recorded> {
     guard::check()?;
     let list = stream::displays()?;
-    let display = match &options.display {
+    let first = match &options.display {
         Some(id) => list
             .iter()
             .find(|d| d.id.to_string() == *id)
@@ -64,7 +64,7 @@ pub fn record(
             .or(list.first())
             .context("this Mac has no display")?,
     };
-    let (width, height) = (display.width, display.height);
+    let (width, height) = (first.width, first.height);
     let (sender, messages) = channel();
     std::thread::spawn({
         let sender = sender.clone();
@@ -75,7 +75,7 @@ pub fn record(
     });
     let mut movie = movie::Movie::create(&folder.join("video.mp4"), width, height, &options.audio)?;
     let clicks_from = clicks::watch(sender.clone());
-    let stream = Stream::start(display, options, sender)?;
+    let stream = Stream::start(first, options, sender)?;
 
     // Stills are compressed beside the recording, which must keep up with the screen.
     let (still_sender, still_jobs) = channel::<(f64, Vec<u8>)>();
@@ -98,6 +98,12 @@ pub fn record(
     let mut unsettled = false;
     let mut stills = 0;
     let mut clicks = vec![];
+    let mut display = first;
+    let mut shown = vec![fit(first, 0.0, width, height)];
+    // Since when the pointer has been on another display.
+    let mut away: Option<Instant> = None;
+    let mut looked = started;
+    let mut follow = options.follow;
     let mut changes = vec![];
     let settle = Duration::from_secs_f64(SETTLE_SECONDS);
     let quiet = options.until_still.map(Duration::from_secs_f64);
@@ -124,11 +130,35 @@ pub fn record(
                 let _ = still_sender.send((changed_at, canvas.pixels.clone()));
             }
         }
+        if follow && state.is_some() && now >= looked + LOOK {
+            looked = now;
+            let there = stream::pointer()
+                .and_then(|p| list.iter().find(|d| d.contains(p)))
+                .filter(|d| d.id != display.id);
+            let since = there.map(|_| away.unwrap_or(now));
+            away = since;
+            if let (Some(there), Some(since)) = (there, since)
+                && now >= since + STAY
+            {
+                away = None;
+                match stream.show(there, options.exclude) {
+                    Ok(()) => {
+                        display = there;
+                        shown.push(fit(there, host_now() - start, width, height));
+                    }
+                    Err(why) => {
+                        eprintln!("kine: stays on display {}: {why:#}", display.id);
+                        follow = false;
+                    }
+                }
+            }
+        }
         movie.retry();
         let wake = [
             end,
             quiet.map(|q| last_change + q),
             unsettled.then_some(last_change + settle),
+            (follow && state.is_some()).then_some(looked + LOOK),
             movie.behind().then_some(now + Duration::from_millis(5)),
             state.is_none().then_some(started + Duration::from_secs(10)),
         ]
@@ -145,20 +175,14 @@ pub fn record(
             Message::Stop => break None,
             Message::Failed(why) => break Some(why),
             Message::Click { host, x, y, right } => {
-                if state.is_some() && host >= start {
-                    let place = |v: f64, origin: f64| (v - origin) * display.scale;
-                    let (x, y) = (
-                        place(x, display.frame.origin.x),
-                        place(y, display.frame.origin.y),
-                    );
-                    if (0.0..width as f64).contains(&x) && (0.0..height as f64).contains(&y) {
-                        clicks.push(Click {
-                            at: host - start,
-                            x,
-                            y,
-                            right,
-                        });
-                    }
+                if state.is_some() && host >= start && display.contains(CGPoint::new(x, y)) {
+                    let now = shown[shown.len() - 1];
+                    clicks.push(Click {
+                        at: host - start,
+                        x: now.area.x as f64 + (x - display.frame.origin.x) * now.scale,
+                        y: now.area.y as f64 + (y - display.frame.origin.y) * now.scale,
+                        right,
+                    });
                 }
             }
             Message::Audio(kind, sample) => {
@@ -198,6 +222,12 @@ pub fn record(
                     continue;
                 };
                 changes.clear();
+                // What is said to have changed is right only for a display in its own size, and
+                // the first frames of a new one may be on their way together with old ones.
+                let known = display.id == first.id
+                    && (shown.len() == 1
+                        || seconds(&sample) - start > shown[shown.len() - 1].at + 1.0);
+                let dirty = dirty.filter(|_| known);
                 look(
                     &sample,
                     |source| {
@@ -258,7 +288,8 @@ pub fn record(
         analyzer,
         started_at,
         seconds: end - start,
-        scale: display.scale,
+        scale: first.scale,
+        displays: shown,
         width,
         height,
         frames,
@@ -266,6 +297,31 @@ pub fn record(
         stills,
         clicks,
     })
+}
+
+/// How often to look where the pointer is, and how long it must stay on another display.
+const LOOK: Duration = Duration::from_millis(100);
+const STAY: Duration = Duration::from_millis(250);
+
+/// The place of a display in the video, in the middle and as large as it fits.
+fn fit(display: &stream::Display, at: f64, width: usize, height: usize) -> Shown {
+    let points = display.frame.size;
+    let scale = (width as f64 / points.width).min(height as f64 / points.height);
+    let (w, h) = (
+        (points.width * scale).round() as usize,
+        (points.height * scale).round() as usize,
+    );
+    Shown {
+        at,
+        id: display.id,
+        scale,
+        area: Rect {
+            x: (width.saturating_sub(w)) / 2,
+            y: (height.saturating_sub(h)) / 2,
+            w: w.min(width),
+            h: h.min(height),
+        },
+    }
 }
 
 /// Reads the pixels of a frame.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 (2026-12-23)
+
+- Record whichever display you are working on: with `--follow` on a Mac, the video goes along when the pointer moves to another display. `displays` in the timeline says which one it shows from when on.
+
 ## 0.1.1 (2026-12-23)
 
 The first public version. It records and reads clips exactly as 0.1.0 does.

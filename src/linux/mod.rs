@@ -22,6 +22,9 @@ pub fn record(
     if !options.audio.is_empty() {
         bail!("recording audio works only on a Mac so far");
     }
+    if options.follow {
+        bail!("following the pointer to another display works only on a Mac");
+    }
     if options.exclude.is_some() {
         bail!("windows can be left out only on a Mac");
     }
@@ -67,6 +70,7 @@ pub fn record(
         started_at,
         seconds,
         scale: 1.0,
+        displays: vec![],
         width,
         height,
         frames: encoded.frames,

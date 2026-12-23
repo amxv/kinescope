@@ -1,5 +1,5 @@
 //! timeline.json, the contract between recorders and whoever reads a clip.
-use crate::analyze::{Activity, Flicker};
+use crate::analyze::{Activity, Flicker, Rect};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -15,6 +15,9 @@ pub struct Timeline {
     pub height: usize,
     /// Pixels per point: 2 on a Retina display.
     pub scale: f64,
+    /// Which display the video shows from when on, on a Mac.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub displays: Vec<Shown>,
     pub frames: usize,
     pub merged_frames: usize,
     pub video_bytes: u64,
@@ -35,6 +38,16 @@ pub struct Timeline {
 pub enum Audio {
     System,
     Microphone,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub struct Shown {
+    pub at: f64,
+    pub id: u32,
+    /// Pixels of the video per point of the display.
+    pub scale: f64,
+    /// The part of the video that it fills.
+    pub area: Rect,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -91,6 +104,8 @@ pub fn load(clip: &Path) -> Result<Timeline> {
 /// What every recorder is asked for.
 pub struct Options {
     pub display: Option<String>,
+    /// Show the display that the pointer is on, also when it moves to another.
+    pub follow: bool,
     pub seconds: Option<f64>,
     pub until_still: Option<f64>,
     /// Every frame of the display if not given.
@@ -107,6 +122,7 @@ pub struct Recorded {
     pub started_at: f64,
     pub seconds: f64,
     pub scale: f64,
+    pub displays: Vec<Shown>,
     pub width: usize,
     pub height: usize,
     pub frames: usize,

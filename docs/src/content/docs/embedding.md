@@ -29,6 +29,10 @@ If something goes wrong, kine writes the reason to stderr, exits with status 1 a
 
 Send SIGINT or SIGTERM and wait for `complete`. With `--stop-with-parent`, kine also finishes the clip when your app ends or crashes.
 
+## Go along to another display
+
+On a Mac, `--follow` records whichever display the pointer is on. [`displays`](/docs/clip-format#timelinejson) in the timeline says which one the video shows from when on, and where in the picture it is.
+
 ## Leave your own windows out
 
 On a Mac, `--exclude PID` keeps the windows of a process out of the picture, such as your recording indicator. That process needs a window on the screen when the recording starts.

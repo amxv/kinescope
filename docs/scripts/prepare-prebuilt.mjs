@@ -20,7 +20,9 @@ export function preparePrebuilt(docsRoot = process.cwd()) {
       { handle: 'filesystem' },
       { src: '/', dest: '/index.html' },
       { src: '/(.*)/', dest: '/$1/index.html' },
-      { src: '/(.*)', dest: '/$1/index.html' }
+      { src: '/(.*)', dest: '/$1/index.html', check: true },
+      { handle: 'error' },
+      { status: 404, src: '/(.*)', dest: '/404.html' }
     ]
   };
   writeFileSync(path.join(output, 'config.json'), JSON.stringify(config, null, 2) + '\n');

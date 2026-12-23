@@ -6,7 +6,7 @@ A useful bug report has the system, `kine --version`, the command, and what happ
 
 To change something:
 
-1. Set up and build as [AGENTS.md](AGENTS.md) describes. On Linux you need Rust, `just`, `nasm` and Xvfb.
+1. Build with `cargo build --release`. [AGENTS.md](AGENTS.md) lists what each system needs. boatparty, which it also mentions, is optional.
 2. Make the change with a test. For flicker detection, run the accuracy scores before and after and include both.
 3. Run `just check`.
 4. Open a pull request that says what changes for people who use kine.

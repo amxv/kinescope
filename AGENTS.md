@@ -4,11 +4,23 @@ kinescope records a screen and finds what changed, for agents that check their o
 
 ## Commands
 
-Compile on the boatparty sandbox, never on the Mac. `boatparty.toml` installs what the sandbox needs.
+With Rust and `just` installed, these are all you need. rustup picks the pinned toolchain.
 
 ```sh
-boatparty run check              # format, clippy for Linux and macOS, unit tests and license notices
-boatparty run smoke              # records a virtual display once, in seconds
+cargo build --release            # target/release/kine
+just check                       # format, clippy for Linux and macOS, unit tests and license notices
+just smoke                       # Linux: records a virtual display once
+```
+
+Linux also needs a C++ compiler, `nasm` and Xvfb: `sudo apt install build-essential just nasm xvfb`. A Mac needs the Xcode command line tools. CI runs `check` and `smoke` on Ubuntu.
+
+### On the maintainer's machines
+
+Compile on the [boatparty](https://github.com/amxv/boatparty) sandbox, never on the Mac. `boatparty.toml` installs what the sandbox needs.
+
+```sh
+boatparty run check
+boatparty run smoke
 boatparty run test               # the unit tests alone
 boatparty run accuracy           # flicker detection against flashes at known times, about 5 minutes
 ```

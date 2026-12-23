@@ -24,6 +24,8 @@ pub struct Timeline {
     pub cpu_seconds: f64,
     pub activities: Vec<Activity>,
     pub flickers: Vec<Flicker>,
+    /// Small flickers left out of `flickers` because they belong to a constant animation.
+    pub animated: usize,
     pub stills: Vec<Still>,
     pub clicks: Vec<Click>,
 }

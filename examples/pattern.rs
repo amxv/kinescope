@@ -1,5 +1,5 @@
 //! Draws known events on $DISPLAY and prints them, as the truth to test kine against.
-//! pattern flash COUNT MS | busy COUNT MS | scroll SECONDS STEP | move SECONDS STEP | caret SECONDS | full SECONDS
+//! pattern flash COUNT MS | busy COUNT MS | stars COUNT MS | scroll SECONDS STEP | move SECONDS STEP | caret SECONDS | full SECONDS
 #![cfg(not(target_os = "macos"))]
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use x11rb::connection::Connection;
@@ -61,6 +61,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     _ => {}
                 }
+                std::thread::sleep(frame);
+            }
+        }
+        // Flashes over many small dots that drift.
+        Some("stars") => {
+            let ms = number(2, 50.0);
+            let back = conn.generate_id()?;
+            conn.create_pixmap(screen.root_depth, back, win, w, h)?;
+            let (mut left, mut flash) = (number(1, 20.0) as i32, None::<(f64, Instant)>);
+            let mut next = Instant::now() + Duration::from_millis(1200);
+            let begin = Instant::now();
+            while left > 0 || next.elapsed().as_secs_f64() < 0.6 && next < Instant::now() {
+                let t = begin.elapsed().as_secs_f64();
+                conn.change_gc(gc, &ChangeGCAux::new().foreground(0x101418))?;
+                conn.poly_fill_rectangle(back, gc, &[Rectangle { x: 0, y: 0, width: w, height: h }])?;
+                conn.change_gc(gc, &ChangeGCAux::new().foreground(0x90a0b0))?;
+                let dots: Vec<Rectangle> = (0..90).map(|i| {
+                    let f = f64::from(i);
+                    let drift = |a: f64, b: f64, size: u16| ((f * a + t * (f * b % 90.0 - 45.0)).rem_euclid(f64::from(size))) as i16;
+                    Rectangle { x: drift(137.5, 37.0, w), y: drift(71.3, 53.0, h), width: 2, height: 2 }
+                }).collect();
+                conn.poly_fill_rectangle(back, gc, &dots)?;
+                match flash {
+                    None if left > 0 && Instant::now() >= next => flash = Some((unix(), Instant::now())),
+                    Some((at, since)) if since.elapsed().as_secs_f64() * 1000.0 >= ms => {
+                        println!("{at:.4} {:.1} 600 400", (unix() - at) * 1000.0);
+                        (flash, left, next) = (None, left - 1, Instant::now() + Duration::from_millis(400));
+                    }
+                    _ => {}
+                }
+                if flash.is_some() {
+                    conn.poly_fill_rectangle(back, gc, &[Rectangle { x: 580, y: 390, width: 90, height: 40 }])?;
+                }
+                conn.copy_area(back, win, gc, 0, 0, 0, 0, w, h)?;
+                conn.sync()?;
                 std::thread::sleep(frame);
             }
         }
@@ -128,7 +163,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::thread::sleep(frame.saturating_sub(begin.elapsed()));
             }
         }
-        _ => return Err("pattern flash|busy|scroll|move|caret|full".into()),
+        _ => return Err("pattern flash|busy|stars|scroll|move|caret|full".into()),
     }
     Ok(())
 }

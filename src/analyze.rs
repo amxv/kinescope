@@ -75,7 +75,6 @@ enum Return {
 struct Candidate {
     flicker: Flicker,
     end: f64,
-    tiles: usize,
 }
 
 pub struct Analyzer {
@@ -95,6 +94,8 @@ pub struct Analyzer {
 pub struct Findings {
     pub activities: Vec<Activity>,
     pub flickers: Vec<Flicker>,
+    /// Small flickers left out because they belong to a constant animation.
+    pub animated: usize,
 }
 
 impl Analyzer {
@@ -164,13 +165,18 @@ impl Analyzer {
             .filter(move |&n| n != tile)
     }
 
-    /// The tiles around this one that all came back quickly.
+    /// The tiles around this one that came back quickly and had left together.
     fn group(&self, tile: usize) -> Vec<usize> {
+        let left = |t: usize| match self.changed[t] {
+            Some(Return::Quick(_, frame)) => Some(frame),
+            _ => None,
+        };
+        let start = left(tile).unwrap_or_default();
         let mut found = std::collections::HashSet::from([tile]);
         let mut open = vec![tile];
         while let Some(t) = open.pop() {
             for n in self.neighbours(t) {
-                if matches!(self.changed[n], Some(Return::Quick(..))) && found.insert(n) {
+                if left(n).is_some_and(|f| f.abs_diff(start) <= 1) && found.insert(n) {
                     open.push(n);
                 }
             }
@@ -194,22 +200,15 @@ impl Analyzer {
             Some(Return::Quick(at, frame)) => Some((frame, at)),
             _ => None,
         });
-        let (mut first, mut last) = ((u32::MAX, 0.0), 0);
-        for l in left {
-            last = last.max(l.0);
-            if l.0 < first.0 {
-                first = l;
-            }
-        }
-        // Something moved in tile by tile and is now gone.
-        if last - first.0 > 1 {
-            return;
-        }
+        let (first, last) = left.fold(((u32::MAX, 0.0), 0), |(first, last), l| {
+            (if l.0 < first.0 { l } else { first }, last.max(l.0))
+        });
         let inside: std::collections::HashSet<usize> = group.iter().copied().collect();
         let around: std::collections::HashSet<usize> =
             group.iter().flat_map(|&t| self.neighbours(t)).filter(|n| !inside.contains(n)).collect();
-        // The edge of something larger that is gone as a whole.
-        if around.iter().filter(|&&t| self.changed[t] == Some(Return::Late)).count() * 2 > group.len() {
+        // The edge of something larger that moved here and is now gone as a whole.
+        let also_back = |t: &&usize| matches!(self.changed[**t], Some(Return::Late | Return::Quick(..)));
+        if around.iter().filter(also_back).count() * 2 > group.len() {
             return;
         }
         // Where things scroll, tiles return to blank all the time, and much around them changes too.
@@ -225,28 +224,41 @@ impl Analyzer {
         self.candidates.push(Candidate {
             flicker: Flicker { at: first.1, seconds: at - first.1, area },
             end: at,
-            tiles: group.len(),
         });
     }
 
-    /// Something that jumps along flashes at every place it visits. Three or more such places are a path.
     pub fn finish(self) -> Findings {
-        let near = |a: &Candidate, b: &Candidate| {
-            let reach = 3 * a.flicker.area.w.max(a.flicker.area.h).max(b.flicker.area.w).max(b.flicker.area.h) + TILE;
-            let r = a.flicker.area;
-            let wide = Rect { x: r.x.saturating_sub(reach), y: r.y.saturating_sub(reach), w: r.w + 2 * reach, h: r.h + 2 * reach };
-            wide.overlaps(b.flicker.area)
+        let list = self.candidates;
+        // Something that jumps along flashes at every place it visits. Three or more such places are a path.
+        let same_size = |a: Rect, b: Rect| a.w.abs_diff(b.w) <= TILE && a.h.abs_diff(b.h) <= TILE;
+        let near = |a: Rect, b: Rect| {
+            let reach = 3 * a.w.max(a.h) + TILE;
+            Rect { x: a.x.saturating_sub(reach), y: a.y.saturating_sub(reach), w: a.w + 2 * reach, h: a.h + 2 * reach }.overlaps(b)
         };
-        let list = &self.candidates;
-        let mut flickers: Vec<Flicker> = list.iter().enumerate().filter(|(i, c)| {
-            let from = list.partition_point(|o| o.end < c.end - 0.1);
-            let path = list[from..].iter().take_while(|o| o.end <= c.end + 0.1).enumerate()
-                .filter(|(j, o)| from + j != *i && o.end != c.end && o.flicker.area != c.flicker.area
-                    && o.tiles <= c.tiles * 3 && c.tiles <= o.tiles * 3 && near(c, o));
-            path.count() < 2
-        }).map(|(_, c)| c.flicker.clone()).collect();
+        let within = |c: &Candidate, seconds: f64| {
+            let from = list.partition_point(|o| o.end < c.end - seconds);
+            let to = list.partition_point(|o| o.end <= c.end + seconds);
+            &list[from..to]
+        };
+        let on_a_path = |c: &Candidate| within(c, 0.1).iter().filter(|o| {
+            let (a, b) = (c.flicker.area, o.flicker.area);
+            o.end != c.end && a != b && same_size(a, b) && near(a, b)
+        }).count() >= 2;
+        // Small things that come and go here and there all the time, such as drifting dots, are
+        // an animation. Many that flash at the same moment, or one in the same place, are not.
+        let small = |c: &Candidate| c.flicker.area.w <= 4 * TILE && c.flicker.area.h <= 4 * TILE;
+        let ambient = |c: &Candidate| small(c) && {
+            let mut moments: Vec<f64> = within(c, 1.0).iter()
+                .filter(|o| small(o) && !o.flicker.area.overlaps(c.flicker.area)).map(|o| o.flicker.at).collect();
+            moments.dedup();
+            moments.len() >= 8
+        };
+        let (mut flickers, mut animated) = (vec![], 0);
+        for c in list.iter().filter(|c| !on_a_path(c)) {
+            if ambient(c) { animated += 1 } else { flickers.push(c.flicker.clone()) }
+        }
         flickers.sort_by(|a, b| a.at.total_cmp(&b.at));
-        Findings { activities: self.activities, flickers }
+        Findings { activities: self.activities, flickers, animated }
     }
 }
 

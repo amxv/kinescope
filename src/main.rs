@@ -148,6 +148,7 @@ fn record(args: Record) -> Result<()> {
         cpu_seconds: cpu_seconds(),
         activities: found.activities,
         flickers: found.flickers,
+        animated: found.animated,
         stills: recorded.stills,
         clicks: recorded.clicks,
     };
@@ -169,6 +170,9 @@ fn show(clip: &Path, json: bool) -> Result<()> {
         return Ok(());
     }
     println!("{:.1}s, {}x{}, {} frames, {} KB", t.seconds, t.width, t.height, t.frames, t.video_bytes / 1000);
+    if t.animated > 0 {
+        println!("{} small flickers belong to an animation and are not listed", t.animated);
+    }
     let mut lines: Vec<(f64, String)> = vec![];
     let place = |r: &analyze::Rect| format!("{}x{} at {},{}", r.w, r.h, r.x, r.y);
     for a in &t.activities {

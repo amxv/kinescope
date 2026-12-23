@@ -4,6 +4,7 @@ use super::stream::Message;
 use objc2_core_foundation::{CFMachPort, CFRunLoop, kCFRunLoopCommonModes};
 use objc2_core_graphics::{
     CGEvent, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventTapProxy, CGEventType,
+    CGPreflightListenEventAccess,
 };
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -24,12 +25,16 @@ unsafe extern "C-unwind" fn heard(_: CGEventTapProxy, kind: CGEventType, event: 
     event.as_ptr()
 }
 
-/// Without permission to listen, a clip simply has no clicks.
+/// Without permission to listen, a clip simply has no clicks. kine never asks for it, because
+/// macOS would interrupt the user with a warning about controlling the computer.
 pub fn watch(sender: Sender<Message>) -> Watch {
+    if !CGPreflightListenEventAccess() {
+        return Watch(None);
+    }
     let (started, wait) = channel();
     std::thread::spawn(move || {
         let sender = Box::new(sender);
-        let mask = 1u64 << CGEventType::LeftMouseDown.0 | 1u64 << CGEventType::RightMouseDown.0;
+        let mask = (1u64 << CGEventType::LeftMouseDown.0) | (1u64 << CGEventType::RightMouseDown.0);
         let tap = unsafe {
             CGEvent::tap_create(CGEventTapLocation::SessionEventTap, CGEventTapPlacement::TailAppendEventTap,
                 CGEventTapOptions::ListenOnly, mask, Some(heard), std::ptr::from_ref(&*sender).cast_mut().cast())

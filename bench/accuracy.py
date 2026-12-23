@@ -11,7 +11,7 @@ def clip(name, *args):
     drawn = subprocess.run([pattern, *map(str, args)], check=True, capture_output=True, text=True).stdout
     rec.terminate(); rec.wait()
     return json.load(open(out / "timeline.json")), [list(map(float, l.split())) for l in drawn.splitlines()]
-for kind, ms in [*(("flash", ms) for ms in (100, 50, 33, 16.7, 8, 4)), *(("busy", ms) for ms in (100, 50, 33, 17))]:
+for kind, ms in [*(("flash", ms) for ms in (100, 50, 33, 16.7, 8, 4)), *((kind, ms) for kind in ("busy", "stars") for ms in (100, 50, 33, 17))]:
     if only and kind not in only: continue
     t, truth = clip(f"{kind}{ms}", kind, 40, ms)
     hits, errors, used = 0, [], set()

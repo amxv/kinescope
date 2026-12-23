@@ -51,6 +51,37 @@ pub struct Click {
     pub right: bool,
 }
 
+/// notes.json: what the app that started a recording knows about it and kine does not.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Notes {
+    pub speech: Vec<Phrase>,
+    pub clicks: Vec<NamedClick>,
+}
+
+#[derive(Deserialize)]
+pub struct Phrase {
+    pub at: f64,
+    pub text: String,
+}
+
+#[derive(Deserialize)]
+pub struct NamedClick {
+    pub at: f64,
+    /// Such as `"Save" button in Finder`.
+    pub on: String,
+    #[serde(default)]
+    pub right: bool,
+}
+
+pub fn notes(clip: &Path) -> Result<Notes> {
+    match std::fs::read(clip.join("notes.json")) {
+        Ok(data) => Ok(serde_json::from_slice(&data)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Notes::default()),
+        Err(e) => Err(e.into()),
+    }
+}
+
 pub fn load(clip: &Path) -> Result<Timeline> {
     let path = clip.join("timeline.json");
     let data = std::fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
@@ -66,6 +97,8 @@ pub struct Options {
     pub max_fps: Option<f64>,
     pub max_stills: usize,
     pub audio: Vec<Audio>,
+    /// A process whose windows are left out of the picture.
+    pub exclude: Option<i32>,
 }
 
 /// What a recorder found, next to the files it wrote.

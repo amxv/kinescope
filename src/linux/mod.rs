@@ -17,6 +17,9 @@ pub fn record(options: &Options, folder: &Path, stop: UnixStream, mut ready: imp
     if !options.audio.is_empty() {
         bail!("recording audio works only on a Mac so far");
     }
+    if options.exclude.is_some() {
+        bail!("windows can be left out only on a Mac");
+    }
     let screen = capture::Screen::open(options.display.as_deref())?;
     let (width, height) = (screen.width, screen.height);
     let video = encode::Video::create(folder, width, height, options.max_fps.unwrap_or(capture::MAX_FPS))?;
@@ -59,6 +62,11 @@ pub fn frame(video: &Path, at: f64) -> Result<Picture> {
         }
     }
     found.context("the clip has no frame at that time")
+}
+
+/// Has the system send the usual stop signal when the program that started kine ends.
+pub fn stop_with_parent(_: UnixStream) {
+    unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) };
 }
 
 pub fn displays() -> Result<Vec<(String, String)>> {

@@ -14,7 +14,7 @@ use objc2_core_graphics::{
 use objc2_core_media::{CMSampleBuffer, CMTime};
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSObject, NSObjectProtocol, NSString};
 use objc2_screen_capture_kit::{
-    SCContentFilter, SCDisplay, SCFrameStatus, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamDelegate,
+    SCContentFilter, SCDisplay, SCFrameStatus, SCRunningApplication, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamDelegate,
     SCStreamFrameInfoDirtyRects, SCStreamFrameInfoStatus, SCStreamOutput, SCStreamOutputType,
 };
 use std::sync::mpsc::{Sender, channel};
@@ -40,6 +40,7 @@ pub struct Display {
     pub frame: CGRect,
     pub has_pointer: bool,
     inner: Retained<SCDisplay>,
+    apps: Retained<NSArray<SCRunningApplication>>,
 }
 
 pub fn displays() -> Result<Vec<Display>> {
@@ -47,12 +48,12 @@ pub fn displays() -> Result<Vec<Display>> {
         bail!("the app that runs kine may not record the screen. Allow it in System Settings, Privacy & Security, \
                Screen & System Audio Recording, and start it again");
     }
-    struct Found(Retained<NSArray<SCDisplay>>);
+    struct Found(Retained<NSArray<SCDisplay>>, Retained<NSArray<SCRunningApplication>>);
     unsafe impl Send for Found {}
     let (sender, receiver) = channel();
     let done = RcBlock::new(move |content: *mut SCShareableContent, error: *mut NSError| {
         let result = match unsafe { content.as_ref() } {
-            Some(content) => Ok(Found(unsafe { content.displays() })),
+            Some(content) => Ok(unsafe { Found(content.displays(), content.applications()) }),
             None => Err(text(error)),
         };
         let _ = sender.send(result);
@@ -72,7 +73,7 @@ pub fn displays() -> Result<Vec<Display>> {
             (frame.origin.x..frame.origin.x + frame.size.width).contains(&p.x)
                 && (frame.origin.y..frame.origin.y + frame.size.height).contains(&p.y)
         });
-        Display { id, width: even(frame.size.width), height: even(frame.size.height), scale, frame, has_pointer, inner: d }
+        Display { id, width: even(frame.size.width), height: even(frame.size.height), scale, frame, has_pointer, inner: d, apps: found.1.clone() }
     }).collect())
 }
 
@@ -143,7 +144,9 @@ impl Stream {
         let receiver: Retained<Receiver> = unsafe { msg_send![super(receiver), init] };
         let queue = DispatchQueue::new("kinescope.capture", None);
         let stream = unsafe {
-            let filter = SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &display.inner, &NSArray::new());
+            let left_out: Vec<_> = display.apps.iter().filter(|a| Some(a.processID()) == options.exclude).collect();
+            let filter = SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(SCContentFilter::alloc(),
+                &display.inner, &NSArray::from_retained_slice(&left_out), &NSArray::new());
             let c = SCStreamConfiguration::new();
             c.setWidth(display.width);
             c.setHeight(display.height);

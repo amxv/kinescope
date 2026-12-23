@@ -1,6 +1,7 @@
 //! Records Mac displays with ScreenCaptureKit. The system tells which parts of a frame
 //! are new and the video encoder is hardware, so the processor only compares tiles.
 mod clicks;
+mod guard;
 mod movie;
 mod stream;
 
@@ -22,6 +23,7 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 use stream::{Message, Sample, Stream};
 
+pub use guard::stop_with_parent;
 pub use movie::frame;
 
 pub fn displays() -> Result<Vec<(String, String)>> {
@@ -33,6 +35,7 @@ pub fn displays() -> Result<Vec<(String, String)>> {
 }
 
 pub fn record(options: &Options, folder: &Path, mut stop: UnixStream, mut ready: impl FnMut() -> Result<()>) -> Result<Recorded> {
+    guard::check()?;
     let list = stream::displays()?;
     let display = match &options.display {
         Some(id) => list.iter().find(|d| d.id.to_string() == *id).with_context(|| format!("no display {id}, see `kine displays`"))?,

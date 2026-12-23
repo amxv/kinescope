@@ -9,6 +9,7 @@ mod system;
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
 use clip::{Audio, Options, Timeline, load};
+use picture::Picture;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -31,6 +32,8 @@ enum Command {
     Show { clip: PathBuf, #[arg(long)] json: bool },
     /// Save one moment of a clip as a PNG.
     Frame { clip: PathBuf, #[arg(long)] at: f64, output: PathBuf },
+    /// Put the stills of a clip on one picture, at most 20, and print their times.
+    Sheet { clip: PathBuf, output: PathBuf },
     /// Test a clip. Exit status 0 if true, 3 if false.
     Assert(Assert),
 }
@@ -57,6 +60,12 @@ struct Record {
     /// The most frames to capture in one second. By default all that a Mac's display shows, or 60 on Linux.
     #[arg(long)]
     max_fps: Option<f64>,
+    /// Leave out the windows of this process, on a Mac.
+    #[arg(long, value_name = "PID")]
+    exclude: Option<i32>,
+    /// Stop when the program that started kine ends.
+    #[arg(long)]
+    stop_with_parent: bool,
     /// Print a `ready` line before and a `complete` line after recording.
     #[arg(long)]
     events: bool,
@@ -89,6 +98,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Command::Displays => system::displays()?.iter().for_each(|(id, about)| println!("{id}  {about}")),
         Command::Show { clip, json } => show(&clip, json)?,
         Command::Frame { clip, at, output } => system::frame(&clip.join("video.mp4"), at)?.save(&output)?,
+        Command::Sheet { clip, output } => sheet(&clip, &output)?,
         Command::Assert(args) => return assert(&args),
     }
     Ok(ExitCode::SUCCESS)
@@ -115,6 +125,9 @@ fn record(args: Record) -> Result<()> {
     for signal in [libc::SIGINT, libc::SIGTERM] {
         signal_hook::low_level::pipe::register(signal, trigger.try_clone()?)?;
     }
+    if args.stop_with_parent {
+        system::stop_with_parent(trigger.try_clone()?);
+    }
     let audio = [(args.system_audio, Audio::System), (args.microphone, Audio::Microphone)];
     let options = Options {
         display: args.display,
@@ -122,6 +135,7 @@ fn record(args: Record) -> Result<()> {
         until_still: args.until_still,
         max_fps: args.max_fps,
         max_stills: 200,
+        exclude: args.exclude,
         audio: audio.into_iter().filter(|a| a.0).map(|a| a.1).collect(),
     };
     let recorded = system::record(&options, &folder, stop, || if args.events { event("ready", &folder) } else { Ok(()) });
@@ -181,7 +195,15 @@ fn show(clip: &Path, json: bool) -> Result<()> {
     for f in &t.flickers {
         lines.push((f.at, format!("FLICKER for {:.0} ms, {}", f.seconds * 1000.0, place(&f.area))));
     }
-    for c in &t.clicks {
+    let notes = clip::notes(clip)?;
+    for p in &notes.speech {
+        lines.push((p.at, format!("said: {}", p.text)));
+    }
+    for c in &notes.clicks {
+        lines.push((c.at, format!("{}clicked {}", if c.right { "right-" } else { "" }, c.on)));
+    }
+    // The same clicks, but without names.
+    for c in t.clicks.iter().filter(|_| notes.clicks.is_empty()) {
         lines.push((c.at, format!("{}click at {:.0},{:.0}", if c.right { "right " } else { "" }, c.x, c.y)));
     }
     for s in &t.stills {
@@ -189,6 +211,22 @@ fn show(clip: &Path, json: bool) -> Result<()> {
     }
     lines.sort_by(|a, b| a.0.total_cmp(&b.0));
     lines.iter().for_each(|(at, text)| println!("{at:8.3}  {text}"));
+    Ok(())
+}
+
+fn sheet(clip: &Path, output: &Path) -> Result<()> {
+    const MOST: usize = 20;
+    let stills = load(clip)?.stills;
+    if stills.is_empty() {
+        bail!("the screen never settled in this clip, use `kine frame`");
+    }
+    let count = stills.len().min(MOST);
+    let chosen: Vec<_> = (0..count).map(|i| &stills[i * (stills.len() - 1) / count.saturating_sub(1).max(1)]).collect();
+    let pictures = chosen.iter().map(|s| Picture::open(&clip.join(&s.path))).collect::<Result<Vec<_>>>()?;
+    let columns = if count <= 4 { 2 } else { 4 };
+    Picture::sheet(&pictures, columns, 1600 / columns).save(output)?;
+    println!("{columns} across, from the top left: {}",
+        chosen.iter().map(|s| format!("{:.2}s", s.at)).collect::<Vec<_>>().join(", "));
     Ok(())
 }
 

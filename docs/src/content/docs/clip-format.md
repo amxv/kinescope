@@ -1,7 +1,7 @@
 ---
 title: Clip format
 description: The files in a clip and every field of its timeline.
-order: 9
+order: 10
 category: Reference
 ---
 
@@ -12,6 +12,7 @@ A clip is a folder. `kine record` creates it, and any program may read it.
 | `video.mp4` | H.264 with the real time of every frame, so the frame rate varies. Audio tracks follow in the order of `audio`. |
 | `timeline.json` | What happened, described below. Written last: a folder without it is unfinished. |
 | `stills/` | PNG pictures of the screen each time it settled, named after the second. At most 200. |
+| `page.json` | Only for a recorded page: what was on it, described below. |
 | `notes.json` | Optional, from the app that started kine. |
 
 Times are seconds from the start of the video. Places are pixels of the video, from the top left. Fields may be added, and readers should ignore those they do not know. `version` changes when a field is removed or changes its meaning.
@@ -35,9 +36,22 @@ Times are seconds from the start of the video. Places are pixels of the video, f
 | `flickers` | What changed and returned to what it was within 150 ms: `at`, `seconds` and `area` |
 | `animated` | Small flickers left out because they belong to a constant animation |
 | `stills` | `at` and `path` inside the clip |
-| `clicks` | On a Mac, if permitted: `at`, `x`, `y` and `right` |
+| `clicks` | On a page, and on a Mac if permitted: `at`, `x`, `y` and `right` |
+| `visits` | On a page: `at` and `url` of every address it went to |
 
 An `area` is `x`, `y`, `w` and `h`. Areas are rounded out to tiles of 16 by 16 pixels.
+
+On a page, activities, flickers and clicks can have `on`, the element: `menu "Options" (ul.menu)`, or `inside main (main#app)` for a smaller part of one. It is made to be read, so don't take it apart.
+
+## page.json
+
+A list with one entry for the beginning and one for each time the page settled.
+
+| Field | Meaning |
+|---|---|
+| `at` | When |
+| `url`, `title` | Of the page |
+| `elements` | Every visible element that has a role or a name, in the order of the page: `role`, `name`, `selector` and `area`, which is exact here. Empty fields are left out. |
 
 ## notes.json
 

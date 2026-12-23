@@ -1,6 +1,6 @@
 # AGENTS.md
 
-kinescope records a screen and finds what changed, for agents that check their own work. The command is `kine`. This file covers how to build and test it, where things live and what to preserve.
+kinescope records a screen or a web page and finds what changed, for agents that check their own work. The command is `kine`. This file covers how to build and test it, where things live and what to preserve.
 
 ## Commands
 
@@ -10,6 +10,7 @@ With Rust and `just` installed, these are all you need. rustup picks the pinned 
 cargo build --release            # target/release/kine
 just check                       # format, clippy for Linux and macOS, unit tests and license notices
 just smoke                       # Linux: records a virtual display once
+just smoke-browser               # records a page in a headless Chrome once
 ```
 
 Linux also needs a C++ compiler, `nasm` and Xvfb: `sudo apt install build-essential just nasm xvfb`. A Mac needs the Xcode command line tools. CI runs `check` and `smoke` on Ubuntu, and the unit tests and a build on a Mac.
@@ -32,6 +33,12 @@ boatparty run --sh 'cargo build --release --bins --examples && xvfb-run -a -s "-
 ```
 
 Scenes are `flash`, `busy`, `stars`, `caret`, `move`, `scroll` and `full`, drawn by `examples/pattern.rs`.
+
+Score recordings of a page, in a headless Chrome that is on the `PATH` or in `CHROME`:
+
+```sh
+boatparty run --sh 'cargo build --release --bins && python3 bench/browser.py'
+```
 
 Compare with ffmpeg under Xvfb, one scene or all:
 
@@ -82,6 +89,7 @@ The screen on the home page (`docs/src/landing/`) is a real little app with a re
 - `src/picture.rs`: PNG files and contact sheets.
 - `docs/src/content/docs/`: the documentation, with the clip format in `clip-format.md` and every option in `commands.md`.
 - `skills/kinescope/`: what we teach agents that use kine. It is in every release.
+- `src/browser/`: records a page through the browser's debugging connection. `socket.rs` is that connection, `page.rs` the text of a page and the names of places. `Film` in each system folder writes its video.
 - `src/linux/`: X11 damage reports and shared memory, openh264 in software, and our own MP4 writer.
 - `src/macos/`: ScreenCaptureKit and AVFoundation. `stream.rs` receives frames and sound, `movie.rs` writes and reads the video, `clicks.rs` listens for clicks and `guard.rs` decides who may record.
 
@@ -93,12 +101,12 @@ The screen on the home page (`docs/src/landing/`) is a real little app with a re
 - steno reads `timeline.json`, the `ready` and `complete` events and the arguments in its `ScreenRecorder.swift`. Change them together.
 - A kine inside an app records only when that app started it. macOS lends an app's screen recording permission to every program in its bundle, so without `guard.rs` any program could record through steno.
 - kine never triggers a permission prompt except the one for screen recording, and the microphone's when asked to record it.
-- Only `src/update.rs` uses the network, through curl, and only when the user asks for it. A kine inside an app never replaces itself.
+- With `--browser`, kine only watches: it never changes the page, and scripts on it can't see kine. It connects only to the address it was given. Otherwise only `src/update.rs` uses the network, through curl, and only when the user asks for it. A kine inside an app never replaces itself.
 - The recorder must not wait for slow work. Stills are compressed on another thread.
 
 ## Changing flicker detection
 
-Run `accuracy` before and after, and put both in your report. A new rule needs a unit test and, if it is about real screens, a scene in `pattern.rs`. Finding a flash beside other activity and staying quiet while something scrolls pull in opposite directions, so check `busy` and `scroll` together.
+Run `accuracy` and `bench/browser.py` before and after, and put both in your report. A new rule needs a unit test and, if it is about real screens, a scene in `pattern.rs`. Finding a flash beside other activity and staying quiet while something scrolls pull in opposite directions, so check `busy` and `scroll` together.
 
 ## Traps
 

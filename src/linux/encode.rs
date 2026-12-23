@@ -1,7 +1,7 @@
 //! Paints changed tiles onto a YUV picture and encodes it.
 use super::capture::{Message, Update};
 use super::mp4::Writer;
-use crate::clip::Still;
+use crate::clip::Filmed;
 use crate::picture::still;
 use anyhow::{Context, Result};
 use openh264::OpenH264API;
@@ -81,19 +81,11 @@ impl Yuv {
     }
 }
 
-#[derive(Default)]
-pub struct Encoded {
-    pub frames: usize,
-    /// Changes that were painted together with the next one because encoding fell behind.
-    pub merged: usize,
-    pub stills: Vec<Still>,
-}
-
 pub struct Video {
     encoder: Encoder,
     picture: Yuv,
     writer: Writer,
-    out: Encoded,
+    out: Filmed,
 }
 
 impl Video {
@@ -122,7 +114,7 @@ impl Video {
                 v: vec![128; width * height / 4],
             },
             writer: Writer::create(&folder.join("video.mp4"), width as u16, height as u16)?,
-            out: Encoded::default(),
+            out: Filmed::default(),
         })
     }
 
@@ -132,7 +124,7 @@ impl Video {
         folder: &Path,
         messages: Receiver<Message>,
         behind: impl Fn() -> bool,
-    ) -> Result<(Encoded, Writer)> {
+    ) -> Result<(Filmed, Writer)> {
         let mut pending = None;
         let mut data = vec![];
         for message in &messages {

@@ -43,6 +43,9 @@ jobs:
       - name: Record a virtual display
         run: just smoke
 
+      - name: Record a page
+        run: just smoke-browser
+
   mac:
     runs-on: macos-latest
     timeout-minutes: 30

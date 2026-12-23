@@ -19,6 +19,11 @@ smoke:
     cargo build --locked --release --bins --examples
     xvfb-run -a -s "-screen 0 1280x800x24" python3 bench/smoke.py
 
+# Record a page in a headless Chrome and check that flashes are found and named.
+smoke-browser:
+    cargo build --locked --release --bins
+    python3 bench/browser.py --smoke
+
 # Score flicker detection against flashes whose times are known.
 accuracy *args:
     cargo build --locked --release --bins --examples

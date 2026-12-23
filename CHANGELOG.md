@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (2026-12-23)
+
+- **Record a web page in a hidden browser.** `kine record --browser` takes the debugging address of a Chromium browser, such as the one from `agent-browser get cdp-url`. It needs no display and no permission, and only the page is in the clip.
+- On a recorded page, kine names what changed, flickered or was clicked: `FLICKER for 17 ms, menu "Options" (ul.menu)`. The timeline has it as `on`, and lists the addresses the page went to as `visits`.
+- `kine page` prints what was on a recorded page as text.
+- A flash is found although something small, such as a spinner, moves elsewhere. Before, a strong spinner could hide it.
+- A spinner that starts or stops is no longer reported as a flicker.
+
 ## 0.1.2 (2026-12-23)
 
 - Record whichever display you are working on: with `--follow` on a Mac, the video goes along when the pointer moves to another display. `displays` in the timeline says which one it shows from when on.

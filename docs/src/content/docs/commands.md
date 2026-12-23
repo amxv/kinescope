@@ -1,7 +1,7 @@
 ---
 title: Commands
 description: Every command and option of kine.
-order: 8
+order: 9
 category: Reference
 ---
 
@@ -13,13 +13,15 @@ category: Reference
 kine record [CLIP] [OPTIONS]
 ```
 
-Records a display into the folder `CLIP`, which must not exist yet. Without a name, kine makes a folder in the temporary directory and prints its path when it is done.
+Records a display, or a page in a browser, into the folder `CLIP`, which must not exist yet. Without a name, kine makes a folder in the temporary directory and prints its path when it is done.
 
 | Option | Meaning |
 |---|---|
 | `--seconds N` | Stop after N seconds. Without it, stop with Ctrl-C. |
 | `--until-still N` | Stop once nothing has changed for N seconds. |
 | `--events` | Print a line of JSON when the recording is `ready` and when it is `complete`. |
+| `--browser ADDRESS` | Record a page instead of a display: the port, `http://` or `ws://` address of a Chromium browser's debugging connection. See [Record a page](/docs/browsers). |
+| `--page TEXT` | With `--browser`: which page, by a part of its address or title. By default the only visible one. |
 | `--display ID` | Record this display from `kine displays`. By default the one with the pointer on a Mac, and `$DISPLAY` on Linux. |
 | `--follow` | Mac only: when the pointer moves to another display, go on with that one. |
 | `--max-fps N` | Capture at most N frames in a second, from 1 to 240. By default 60 on Linux, and as many as the display shows on a Mac. |
@@ -49,9 +51,21 @@ Prints what happened, in the order of time:
 | `settled, stills/000.873.png` | The screen was quiet, and this is what it showed |
 | `shows display 1 from here on, 1728x1080 at 96,0` | The recording went along to another display, which fills this part of the video |
 | `click at 540,310` | A click, on a Mac and if permitted |
+| `clicked button "Save" (button#save)` | A click on a recorded page |
+| `went to https://…` | The recorded page went to another address |
 | `said:`, `clicked` | What an app added with [notes.json](/docs/clip-format#notesjson) |
 
+On a recorded page, the element comes before the place: `FLICKER for 17 ms, menu "Options" (ul.menu), 256x96 at 32,128`.
+
 `--json` prints the content of `timeline.json` on one line.
+
+## kine page
+
+```sh
+kine page CLIP [--at SECONDS] [--json]
+```
+
+Prints what was on a recorded page as text: the role, name, tag and place of every element that has a role or a name. It shows the last quiet moment up to that second, by default the end.
 
 ## kine frame
 

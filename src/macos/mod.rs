@@ -1,14 +1,14 @@
 //! Records Mac displays with ScreenCaptureKit. The system tells which parts of a frame
 //! are new and the video encoder is hardware, so the processor only compares tiles.
 mod clicks;
+mod film;
 mod guard;
 mod movie;
 mod stream;
 
 use crate::analyze::{Rect, SETTLE_SECONDS};
 use crate::canvas::{Canvas, Pixels, merge};
-use crate::clip::{Click, Options, Recorded, Shown, Still, unix_time};
-use crate::picture::still;
+use crate::clip::{Click, Filmed, Options, Recorded, Shown, unix_time};
 use anyhow::{Context, Result, anyhow, bail};
 use objc2_core_foundation::{CGPoint, CGRect};
 use objc2_core_media::CMClock;
@@ -24,6 +24,7 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 use stream::{Message, Sample, Stream};
 
+pub use film::Film;
 pub use guard::stop_with_parent;
 pub use movie::frame;
 
@@ -94,16 +95,7 @@ pub fn record(
     let stream = Stream::start(first, options, sender)?;
 
     // Stills are compressed beside the recording, which must keep up with the screen.
-    let (still_sender, still_jobs) = channel::<(f64, Vec<u8>)>();
-    let still_worker = std::thread::spawn({
-        let folder = folder.to_owned();
-        move || -> Result<Vec<Still>> {
-            still_jobs
-                .iter()
-                .map(|(at, pixels)| still(&folder, at, width, height, &pixels))
-                .collect()
-        }
-    });
+    let saving = film::Stills::start(folder, width, height);
 
     let mut state = None;
     let mut started = Instant::now();
@@ -142,8 +134,7 @@ pub fn record(
                 && stills < options.max_stills
             {
                 stills += 1;
-                let canvas: &Canvas = canvas;
-                let _ = still_sender.send((changed_at, canvas.pixels.clone()));
+                saving.save(changed_at, canvas);
             }
         }
         if follow && state.is_some() && now >= looked + LOOK {
@@ -203,6 +194,7 @@ pub fn record(
                         x: now.area.x as f64 + (x - display.frame.origin.x) * now.scale,
                         y: now.area.y as f64 + (y - display.frame.origin.y) * now.scale,
                         right,
+                        on: None,
                     });
                 }
             }
@@ -303,10 +295,7 @@ pub fn record(
     let end = host_now();
     stream.stop();
     clicks_from.stop();
-    drop(still_sender);
-    let stills = still_worker
-        .join()
-        .map_err(|_| anyhow!("saving stills crashed"))??;
+    let stills = saving.finish()?;
     let Some((_, analyzer)) = state else {
         bail!(
             "{}",
@@ -325,10 +314,13 @@ pub fn record(
         displays: shown,
         width,
         height,
-        frames,
-        merged,
-        stills,
+        filmed: Filmed {
+            frames,
+            merged,
+            stills,
+        },
         clicks,
+        visits: vec![],
     })
 }
 

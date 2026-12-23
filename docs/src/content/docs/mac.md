@@ -1,7 +1,7 @@
 ---
 title: On a Mac
 description: Permissions, displays, sound and clicks.
-order: 6
+order: 7
 category: Guides
 ---
 

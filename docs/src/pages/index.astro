@@ -85,12 +85,17 @@ import LandingLayout from "../landing/LandingLayout.astro";
           kine says when it is ready, stops when the screen has settled, and answers with an exit
           status. A skill that teaches agents to use it is included.
         </p>
-        <p><a href="/docs/agents">How agents use kine</a></p>
+        <p>
+          For a web page it needs no screen at all. It connects to the hidden browser your agent
+          drives, and names the element that flickered.
+        </p>
+        <p><a href="/docs/browsers">Record a page</a></p>
       </div>
     </div>
-    <pre class="plain" tabindex="0" aria-label="An agent records a menu and checks it"><code>{`$ kine record clip --until-still 1
-$ kine assert clip --no-flicker
-`}<span class="is-found">flicker at 1.471s for 33 ms</span></code></pre>
+    <pre class="plain" tabindex="0" aria-label="An agent records a page and sees that its menu flickered"><code>{`$ kine record clip --browser 9222 --until-still 1
+$ kine show clip
+0.397  clicked button "Options"
+`}<span class="is-found">0.676  FLICKER for 17 ms, menu "Options"</span></code></pre>
   </section>
 
   <section class="wrap" aria-labelledby="flicker-title">
@@ -105,9 +110,9 @@ $ kine assert clip --no-flicker
     </div>
     <dl class="facts plain">
       <div><dt>On a still screen, from 4 ms</dt><dd>240 of 240, no false alarm</dd></div>
-      <div><dt>Beside streaming text</dt><dd>159 of 160, no false alarm</dd></div>
-      <div><dt>Over drifting dots</dt><dd>160 of 160, 5 false alarms</dd></div>
-      <div><dt>While a page scrolls</dt><dd>No flashes to find, no false alarm</dd></div>
+      <div><dt>Beside streaming text</dt><dd>160 of 160, no false alarm</dd></div>
+      <div><dt>Over drifting dots</dt><dd>160 of 160, 7 false alarms</dd></div>
+      <div><dt>On a web page that scrolls</dt><dd>120 of 120, 1 false alarm</dd></div>
     </dl>
   </section>
 

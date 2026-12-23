@@ -1,7 +1,7 @@
 ---
 title: Measurements
 description: What recording costs, how many flickers kine finds, and how to repeat both.
-order: 10
+order: 11
 category: Reference
 ---
 
@@ -34,11 +34,22 @@ A test program drew flashes at known times, and kine had to find them. A false a
 | Screen | Length of the flashes | Found | False alarms |
 |---|---|---|---|
 | Linux, nothing else moves | 4 to 100 ms | 240 of 240 | 0 |
-| Linux, touching streaming text | 17 to 100 ms | 159 of 160 | 0 |
-| Linux, over 90 drifting dots | 17 to 100 ms | 160 of 160 | 5 |
+| Linux, touching streaming text | 17 to 100 ms | 160 of 160 | 0 |
+| Linux, over 90 drifting dots | 17 to 100 ms | 160 of 160 | 7 |
 | Linux, scrolling at four speeds | no flashes | | 0 |
 | Mac in normal use, two displays | 33 to 100 ms | 180 of 180 | not known |
 | Mac in normal use, two displays | 17 ms | 57 of 60 | not known |
+
+In a headless Chrome on Linux, on a page of 1280 by 720 with a menu that flashed:
+
+| Page | Length of the flashes | Found, with the menu's name | False alarms |
+|---|---|---|---|
+| Nothing else moves | 17 to 100 ms | 120 of 120 | 0 |
+| Beside a spinner | 17 to 100 ms | 120 of 120 | 0 |
+| While the page scrolls | 17 to 100 ms | 120 of 120 | 1 |
+| In front of a background that changes as a whole | 17 to 100 ms | 0 of 120 | 0 |
+
+kine used 1 percent of a core on a page where nothing happened, and 35 to 50 percent beside the spinner and while scrolling, because every picture comes compressed.
 
 On a Mac in use nobody knows how much really flickered, so what kine reported beside the test flashes was not scored.
 
@@ -48,5 +59,6 @@ Both programs are in the [repository](https://github.com/amxv/kinescope). They n
 
 ```sh
 just accuracy
+python3 bench/browser.py
 FFMPEG=/path/to/ffmpeg xvfb-run -a -s "-screen 0 1280x800x24" python3 bench/compare.py
 ```

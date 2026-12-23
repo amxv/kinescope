@@ -31,6 +31,9 @@ pub struct Timeline {
     pub animated: usize,
     pub stills: Vec<Still>,
     pub clicks: Vec<Click>,
+    /// The addresses that a recorded page went to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub visits: Vec<Visit>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -62,6 +65,56 @@ pub struct Click {
     pub x: f64,
     pub y: f64,
     pub right: bool,
+    /// What was there, on a page: `button "Save" (button#save)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Visit {
+    pub at: f64,
+    pub url: String,
+}
+
+/// page.json holds one of these for the beginning and each time a recorded page settled.
+#[derive(Serialize, Deserialize)]
+pub struct Page {
+    pub at: f64,
+    pub url: String,
+    pub title: String,
+    pub elements: Vec<Element>,
+}
+
+/// Something on a page that has a role or a name, in the order of the page.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Element {
+    /// As accessibility tools see it, such as `button`. Empty if it has none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub role: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Its tag with a test ID, an ID or its first classes. Empty for plain text.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub selector: String,
+    pub area: Rect,
+}
+
+impl std::fmt::Display for Element {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let name = if self.name.is_empty() {
+            String::new()
+        } else {
+            format!("{:?}", self.name)
+        };
+        let selector = match (self.role.is_empty() && name.is_empty(), &self.selector) {
+            (true, s) => s.clone(),
+            (false, s) if s.contains(['.', '#', '[']) => format!("({s})"),
+            _ => String::new(),
+        };
+        let parts = [self.role.as_str(), &name, &selector];
+        let parts: Vec<_> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+        f.write_str(&parts.join(" "))
+    }
 }
 
 /// notes.json: what the app that started a recording knows about it and kine does not.
@@ -96,8 +149,15 @@ pub fn notes(clip: &Path) -> Result<Notes> {
 }
 
 pub fn load(clip: &Path) -> Result<Timeline> {
-    let path = clip.join("timeline.json");
-    let data = std::fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
+    read(&clip.join("timeline.json"))
+}
+
+pub fn pages(clip: &Path) -> Result<Vec<Page>> {
+    read(&clip.join("page.json"))
+}
+
+fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+    let data = std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
     Ok(serde_json::from_slice(&data)?)
 }
 
@@ -125,10 +185,18 @@ pub struct Recorded {
     pub displays: Vec<Shown>,
     pub width: usize,
     pub height: usize,
+    pub filmed: Filmed,
+    pub clicks: Vec<Click>,
+    pub visits: Vec<Visit>,
+}
+
+/// What was written while recording.
+#[derive(Default)]
+pub struct Filmed {
     pub frames: usize,
+    /// Changes that share a frame with the next one because encoding fell behind.
     pub merged: usize,
     pub stills: Vec<Still>,
-    pub clicks: Vec<Click>,
 }
 
 pub fn unix_time() -> f64 {

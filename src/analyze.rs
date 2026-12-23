@@ -24,6 +24,17 @@ impl Rect {
         self.x < o.x + o.w && o.x < self.x + self.w && self.y < o.y + o.h && o.y < self.y + self.h
     }
 
+    /// The part that both cover.
+    pub fn common(self, o: Rect) -> Option<Rect> {
+        let (x, y) = (self.x.max(o.x), self.y.max(o.y));
+        self.overlaps(o).then(|| Rect {
+            x,
+            y,
+            w: (self.x + self.w).min(o.x + o.w) - x,
+            h: (self.y + self.h).min(o.y + o.h) - y,
+        })
+    }
+
     pub fn union(self, o: Rect) -> Rect {
         let (x, y) = (self.x.min(o.x), self.y.min(o.y));
         Rect {
@@ -35,6 +46,16 @@ impl Rect {
     }
 }
 
+fn grown(r: Rect, by: usize) -> Rect {
+    let (x, y) = (r.x.saturating_sub(by), r.y.saturating_sub(by));
+    Rect {
+        x,
+        y,
+        w: r.x + r.w + by - x,
+        h: r.y + r.h + by - y,
+    }
+}
+
 /// A stretch in which the screen kept changing.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Activity {
@@ -42,6 +63,9 @@ pub struct Activity {
     pub end: f64,
     pub frames: usize,
     pub area: Rect,
+    /// What is there, on a page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -49,6 +73,9 @@ pub struct Flicker {
     pub at: f64,
     pub seconds: f64,
     pub area: Rect,
+    /// What is there, on a page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
 }
 
 pub struct Change {
@@ -157,6 +184,7 @@ impl Analyzer {
                 end: at,
                 frames: 1,
                 area,
+                on: None,
             }),
         }
         self.frame += 1;
@@ -286,6 +314,7 @@ impl Analyzer {
                 at: first.1,
                 seconds: at - first.1,
                 area,
+                on: None,
             },
             end: at,
             strength,
@@ -296,16 +325,7 @@ impl Analyzer {
         let list = self.candidates;
         // Something that jumps along flashes at every place it visits. Three or more such places are a path.
         let same_size = |a: Rect, b: Rect| a.w.abs_diff(b.w) <= TILE && a.h.abs_diff(b.h) <= TILE;
-        let near = |a: Rect, b: Rect| {
-            let reach = 3 * a.w.max(a.h) + TILE;
-            Rect {
-                x: a.x.saturating_sub(reach),
-                y: a.y.saturating_sub(reach),
-                w: a.w + 2 * reach,
-                h: a.h + 2 * reach,
-            }
-            .overlaps(b)
-        };
+        let near = |a: Rect, b: Rect| grown(a, 3 * a.w.max(a.h) + TILE).overlaps(b);
         let within = |c: &Candidate, seconds: f64| {
             let from = list.partition_point(|o| o.end < c.end - seconds);
             let to = list.partition_point(|o| o.end <= c.end + seconds);
@@ -321,22 +341,36 @@ impl Analyzer {
                 .count()
                 >= 2
         };
-        // Things that come and go here and there all the time, such as drifting dots, are an
-        // animation. What stands out from it is not, and neither are many that flash at the
-        // same moment or one that keeps flashing in the same place.
+        // Things that come and go here and there all the time, such as drifting dots or the tips of
+        // a spinner, are an animation. It explains only what is about as large and in the same part
+        // of the screen. What stands out from it is not a part of it, and neither are many that
+        // flash at the same moment or one that keeps flashing in the same place.
         let local = |c: &Candidate| c.flicker.area.w <= 16 * TILE && c.flicker.area.h <= 16 * TILE;
+        let size = |c: &Candidate| c.flicker.area.w * c.flicker.area.h;
+        let explained = |c: &Candidate, from: f64, to: f64| {
+            let from = list.partition_point(|o| o.end < c.end - from);
+            let to = list.partition_point(|o| o.end <= c.end + to);
+            let others: Vec<&Candidate> = list[from..to]
+                .iter()
+                .filter(|o| local(o) && !o.flicker.area.overlaps(c.flicker.area))
+                .filter(|o| size(o) * 8 >= size(c))
+                .collect();
+            let mut moments: Vec<f64> = others.iter().map(|o| o.flicker.at).collect();
+            moments.sort_by(f64::total_cmp);
+            moments.dedup();
+            let mut strengths: Vec<f32> = others.iter().map(|o| o.strength).collect();
+            strengths.sort_by(f32::total_cmp);
+            let part = others.iter().map(|o| o.flicker.area).reduce(Rect::union);
+            moments.len() >= 8
+                && c.strength <= 6.0 * strengths[strengths.len() / 2]
+                && part.is_some_and(|p| grown(p, 2 * TILE).overlaps(c.flicker.area))
+        };
+        // Also as it begins or ends, when only one side of a moment has others.
         let ambient = |c: &Candidate| {
-            local(c) && {
-                let others: Vec<&Candidate> = within(c, 1.0)
+            local(c)
+                && [(1.0, 1.0), (0.0, 2.0), (2.0, 0.0)]
                     .iter()
-                    .filter(|o| local(o) && !o.flicker.area.overlaps(c.flicker.area))
-                    .collect();
-                let mut moments: Vec<f64> = others.iter().map(|o| o.flicker.at).collect();
-                moments.dedup();
-                let mut strengths: Vec<f32> = others.iter().map(|o| o.strength).collect();
-                strengths.sort_by(f32::total_cmp);
-                moments.len() >= 8 && c.strength <= 6.0 * strengths[strengths.len() / 2]
-            }
+                    .any(|(from, to)| explained(c, *from, *to))
         };
         let (mut flickers, mut animated) = (vec![], 0);
         for c in list.iter().filter(|c| !on_a_path(c)) {
@@ -480,6 +514,55 @@ mod tests {
         let found = a.finish();
         assert_eq!(found.flickers.len(), 1, "{:?}", found.flickers);
         assert_eq!(found.flickers[0].area.x, 144);
+    }
+
+    /// The tips of a strong little spinner come and go beside each other, and a pale menu flashes.
+    fn spinner(menu: &[usize]) -> Findings {
+        let mut a = Analyzer::new(160, 160, vec![0; 100]);
+        let mut show = |tiles: &[usize], at: f64, on: bool, amount: f32| {
+            let look = |on: bool| if on { 9 } else { 0 };
+            let changes: Vec<Change> = tiles
+                .iter()
+                .map(|&tile| Change {
+                    tile,
+                    before: look(!on),
+                    after: look(on),
+                    amount,
+                })
+                .collect();
+            a.push(at, &changes);
+        };
+        for i in 0..60usize {
+            let (tip, at) = ([0, 2, 22, 20][i % 4], 1.0 + i as f64 * 0.06);
+            show(&[tip], at, true, 60.0);
+            if i == 30 {
+                show(menu, at + 0.01, true, 5.0);
+                show(menu, at + 0.043, false, 5.0);
+            }
+            show(&[tip], at + 0.05, false, 60.0);
+        }
+        a.finish()
+    }
+
+    #[test]
+    fn a_spinner_does_not_hide_a_larger_flash() {
+        let menu: Vec<usize> = (5..9)
+            .flat_map(|row| (4..9).map(move |c| row * 10 + c))
+            .collect();
+        let found = spinner(&menu);
+        assert_eq!(found.flickers.len(), 1, "{:?}", found.flickers);
+        assert_eq!(
+            (found.flickers[0].area.x, found.flickers[0].area.y),
+            (64, 80)
+        );
+        // Nor a small one somewhere else.
+        assert_eq!(spinner(&[88]).flickers.len(), 1);
+    }
+
+    #[test]
+    fn a_spinner_that_starts_or_stops_is_not_a_flicker() {
+        let found = spinner(&[]);
+        assert!(found.flickers.is_empty(), "{:?}", found.flickers);
     }
 
     #[test]

@@ -1,11 +1,11 @@
 ---
 title: Continuous integration
 description: Fail a build when a screen flickers, and keep the clip to look at.
-order: 5
+order: 6
 category: Guides
 ---
 
-A virtual display is enough, so this works on ordinary Linux runners. Here it is for GitHub Actions:
+For a web page you need no display at all: [record the page](/docs/browsers) in a hidden browser. For anything else a virtual display is enough, so this works on ordinary Linux runners. Here it is for GitHub Actions:
 
 ```yaml
 jobs:
@@ -17,7 +17,7 @@ jobs:
       - name: Install kine and a virtual display
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb
-          curl -fsSL https://kinescope.ashray.xyz/install.sh | sh -s -- --version 0.1.2
+          curl -fsSL https://kinescope.ashray.xyz/install.sh | sh -s -- --version 0.2.0
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Record the menu and check it

@@ -1,7 +1,7 @@
 ---
 title: How it works
 description: Why a quiet screen costs almost nothing, and how a flicker is told from movement.
-order: 11
+order: 12
 category: Reference
 ---
 
@@ -18,6 +18,7 @@ The frame rate of the video therefore varies, and every frame has its real time.
 
 - **On Linux** the reports come from the X11 DAMAGE extension, the pictures through shared memory, and openh264 encodes them in software.
 - **On a Mac** ScreenCaptureKit delivers both, and the hardware encoder compresses them.
+- **From a browser** the pictures come through its debugging connection, one each time the page was drawn anew. When the page is quiet, kine also asks for its layout and its accessibility tree, and joins the two to name places. For clicks it adds a small listener to the page, in a world of its own that the page's scripts can't see.
 
 ## Finding flickers
 

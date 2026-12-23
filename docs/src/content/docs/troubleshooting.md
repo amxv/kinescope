@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 description: What the messages of kine mean and what to do about them.
-order: 13
+order: 14
 category: Reference
 ---
 
@@ -15,6 +15,9 @@ category: Reference
 | `this display's pixel format is not supported` | Use a depth of 24 bits, as in `-screen 0 1280x800x24`. |
 | `cannot create clip: File exists` | A clip never overwrites a folder. Choose another name or delete the old one. |
 | `this kine belongs to …, and only that app can record with it` | You started the kine inside an app. [Install](/docs/install) one of your own. |
+| `no browser answers at …` | Start the browser with `--remote-debugging-port`, or check the port. With agent-browser, use the address from `agent-browser get cdp-url`. |
+| `choose one of these pages with --page` | Several pages are visible. Name one by a part of its address or title. |
+| `this page is in the background` | Browsers don't draw tabs that nobody sees, so there is nothing to record. Bring it to the front, or give it a hidden browser of its own. |
 | `recording audio works only on a Mac so far` | Leave out `--system-audio` and `--microphone` on Linux. |
 
 ## The recording never ends
@@ -25,7 +28,7 @@ category: Reference
 
 kine writes `timeline.json` last. If it was killed, the timeline is missing. On a Mac the video up to the last few seconds can still be played, on Linux it can't. End a recording with Ctrl-C or SIGTERM, and kine finishes it.
 
-If the display changes its resolution during a recording, kine stops with an error.
+If the display changes its resolution during a recording, or a page its size, kine ends the clip there and says so.
 
 ## It found no flicker, but I saw one
 

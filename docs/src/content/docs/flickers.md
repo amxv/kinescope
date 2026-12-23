@@ -1,7 +1,7 @@
 ---
 title: Flickers and slow changes
 description: What kine calls a flicker, how to test for it, and what it can miss.
-order: 4
+order: 5
 category: Guides
 ---
 
@@ -12,7 +12,7 @@ A part of the screen that changes and is back within 150 milliseconds, exactly a
 Many things change quickly and are no bug. kine leaves these out:
 
 - **Things that move.** What slides, jumps or scrolls can look the same for a moment, but its surroundings show that it moved.
-- **Constant small animations**, such as drifting dots. They are counted, and `kine show` says how many there were. Something that clearly stands out from them is still reported.
+- **Constant small animations**, such as drifting dots. They are counted, and `kine show` says how many there were. Something larger, stronger or in another part of the screen is still reported.
 
 A caret that blinks twice a second is not a flicker, because it stays longer than 150 milliseconds.
 

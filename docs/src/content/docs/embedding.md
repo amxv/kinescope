@@ -1,7 +1,7 @@
 ---
 title: Put kine in your own app
 description: Start, follow and stop a recording from another program.
-order: 7
+order: 8
 category: Guides
 ---
 

@@ -52,9 +52,19 @@ kine assert clip --no-flicker
 | 1 | kine could not tell, for example because the clip is missing. This is never a pass or a fail. |
 | 2 | The command was not written correctly. |
 
-## Record a browser without a screen
+## Record a web page
 
-On a server, run the browser and kine on the same virtual display. The browser must have a window, so don't start it headless.
+If your agent drives a browser, let kine record that page directly. The browser stays hidden, and kine names the element that changed or flickered:
+
+```sh
+kine record clip --browser "$(agent-browser get cdp-url)" --until-still 1 --seconds 20
+```
+
+[Record a page](/docs/browsers) shows the whole way.
+
+## Record an app without a screen
+
+On a server, run the app and kine on the same virtual display:
 
 ```sh
 xvfb-run -a -s "-screen 0 1280x800x24" ./check-the-menu

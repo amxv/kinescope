@@ -1,13 +1,15 @@
 ---
 title: Privacy
 description: What a clip holds, where it goes and when kine uses the network.
-order: 12
+order: 13
 category: Reference
 ---
 
 ## What a clip holds
 
 Everything that is on the display while you record. That includes messages, notifications and whatever else is open, not only the app you mean to show. With `--microphone` or `--system-audio` it also holds what you and others say.
+
+If you [record a page](/docs/browsers), only that page is in the clip, but also its text and the addresses it went to, in full.
 
 Look at a clip before you share it, or give it to an agent that sends pictures to a model.
 
@@ -18,6 +20,8 @@ Into the folder you name, and nowhere else. kine doesn't upload anything, has no
 ## When it uses the network
 
 Only for `kine upgrade`, and for automatic updates if you turned them on. Both ask GitHub for the latest release and download it.
+
+With `--browser`, kine connects to the address you give it, which is usually on your own computer.
 
 ## What it asks for on a Mac
 

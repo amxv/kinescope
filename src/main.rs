@@ -1,4 +1,5 @@
 mod analyze;
+mod browser;
 mod canvas;
 mod clip;
 mod picture;
@@ -25,13 +26,22 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Record a display into a clip folder.
+    /// Record a display, or a page in a browser, into a clip folder.
     Record(Record),
     /// List the displays that can be recorded.
     Displays,
     /// Print what happened in a clip.
     Show {
         clip: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print what was on a recorded page, as text.
+    Page {
+        clip: PathBuf,
+        /// The moment. By default the end.
+        #[arg(long)]
+        at: Option<f64>,
         #[arg(long)]
         json: bool,
     },
@@ -63,6 +73,12 @@ enum Command {
 struct Record {
     /// The clip folder to create. A new one in the temporary directory by default.
     output: Option<PathBuf>,
+    /// Record a page instead, through the debugging address or port of a Chromium browser. It needs no window.
+    #[arg(long, value_name = "ADDRESS", conflicts_with_all = ["display", "follow", "system_audio", "microphone", "exclude"])]
+    browser: Option<String>,
+    /// Which page, by a part of its address or title. By default the only visible one.
+    #[arg(long, value_name = "TEXT", requires = "browser")]
+    page: Option<String>,
     /// A display from `kine displays`. By default the one with the pointer, or $DISPLAY on Linux.
     #[arg(long)]
     display: Option<String>,
@@ -123,6 +139,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             .iter()
             .for_each(|(id, about)| println!("{id}  {about}")),
         Command::Show { clip, json } => show(&clip, json)?,
+        Command::Page { clip, at, json } => page(&clip, at, json)?,
         Command::Frame { clip, at, output } => {
             system::frame(&clip.join("video.mp4"), at)?.save(&output)?
         }
@@ -187,14 +204,25 @@ fn record(args: Record) -> Result<()> {
         exclude: args.exclude,
         audio: audio.into_iter().filter(|a| a.0).map(|a| a.1).collect(),
     };
-    let recorded = system::record(&options, &folder, stop, || {
+    let ready = || {
         if args.events {
             event("ready", &folder)
         } else {
             Ok(())
         }
-    });
-    let recorded = match recorded {
+    };
+    let recorded = match args.browser {
+        Some(browser) => {
+            let target = browser::Target {
+                browser,
+                page: args.page,
+            };
+            browser::record(&target, &options, &folder, stop, ready)
+                .map(|(recorded, pages)| (recorded, Some(pages)))
+        }
+        None => system::record(&options, &folder, stop, ready).map(|recorded| (recorded, None)),
+    };
+    let (recorded, pages) = match recorded {
         Ok(r) => r,
         Err(error) => {
             // Nothing in it is of use without a timeline.
@@ -202,7 +230,19 @@ fn record(args: Record) -> Result<()> {
             return Err(error);
         }
     };
-    let found = recorded.analyzer.finish();
+    let mut found = recorded.analyzer.finish();
+    if let Some(pages) = pages {
+        for a in &mut found.activities {
+            a.on = pages.name(a.area, a.start, a.end);
+        }
+        for f in &mut found.flickers {
+            f.on = pages.name_flicker(f);
+        }
+        std::fs::write(
+            folder.join("page.json"),
+            serde_json::to_vec_pretty(&pages.list())?,
+        )?;
+    }
     let timeline = Timeline {
         version: 1,
         started_at: recorded.started_at,
@@ -211,16 +251,17 @@ fn record(args: Record) -> Result<()> {
         height: recorded.height,
         scale: recorded.scale,
         displays: recorded.displays,
-        frames: recorded.frames,
-        merged_frames: recorded.merged,
+        frames: recorded.filmed.frames,
+        merged_frames: recorded.filmed.merged,
         video_bytes: std::fs::metadata(folder.join("video.mp4"))?.len(),
         audio: options.audio,
         cpu_seconds: cpu_seconds(),
         activities: found.activities,
         flickers: found.flickers,
         animated: found.animated,
-        stills: recorded.stills,
+        stills: recorded.filmed.stills,
         clicks: recorded.clicks,
+        visits: recorded.visits,
     };
     std::fs::write(
         folder.join("timeline.json"),
@@ -265,6 +306,10 @@ fn show(clip: &Path, json: bool) -> Result<()> {
     }
     let mut lines: Vec<(f64, String)> = vec![];
     let place = |r: &analyze::Rect| format!("{}x{} at {},{}", r.w, r.h, r.x, r.y);
+    let named = |on: &Option<String>, r: &analyze::Rect| match on {
+        Some(on) => format!("{on}, {}", place(r)),
+        None => place(r),
+    };
     for a in &t.activities {
         lines.push((
             a.start,
@@ -272,7 +317,7 @@ fn show(clip: &Path, json: bool) -> Result<()> {
                 "changed for {:.2}s, {} frames, {}",
                 a.end - a.start,
                 a.frames,
-                place(&a.area)
+                named(&a.on, &a.area)
             ),
         ));
     }
@@ -282,7 +327,7 @@ fn show(clip: &Path, json: bool) -> Result<()> {
             format!(
                 "FLICKER for {:.0} ms, {}",
                 f.seconds * 1000.0,
-                place(&f.area)
+                named(&f.on, &f.area)
             ),
         ));
     }
@@ -302,17 +347,18 @@ fn show(clip: &Path, json: bool) -> Result<()> {
             format!("{}clicked {}", if c.right { "right-" } else { "" }, c.on),
         ));
     }
-    // The same clicks, but without names.
+    // The same clicks, but known only by their place or the page.
     for c in t.clicks.iter().filter(|_| notes.clicks.is_empty()) {
-        lines.push((
-            c.at,
-            format!(
-                "{}click at {:.0},{:.0}",
-                if c.right { "right " } else { "" },
-                c.x,
-                c.y
-            ),
-        ));
+        let line = match (&c.on, c.right) {
+            (Some(on), false) => format!("clicked {on}"),
+            (Some(on), true) => format!("right-clicked {on}"),
+            (None, false) => format!("click at {:.0},{:.0}", c.x, c.y),
+            (None, true) => format!("right click at {:.0},{:.0}", c.x, c.y),
+        };
+        lines.push((c.at, line));
+    }
+    for v in &t.visits {
+        lines.push((v.at, format!("went to {}", v.url)));
     }
     for s in &t.stills {
         lines.push((s.at, format!("settled, {}", s.path)));
@@ -321,6 +367,27 @@ fn show(clip: &Path, json: bool) -> Result<()> {
     lines
         .iter()
         .for_each(|(at, text)| println!("{at:8.3}  {text}"));
+    Ok(())
+}
+
+fn page(clip: &Path, at: Option<f64>, json: bool) -> Result<()> {
+    let pages = clip::pages(clip).context("this clip has no page, was a browser recorded?")?;
+    let at = at.unwrap_or(f64::INFINITY);
+    // The page as it was at that moment or last before it.
+    let page = pages
+        .iter()
+        .rfind(|p| p.at <= at + 0.0005)
+        .or(pages.first())
+        .context("the page gave no text")?;
+    if json {
+        println!("{}", serde_json::to_string(page)?);
+        return Ok(());
+    }
+    println!("{:.3}s  {}  {}", page.at, page.url, page.title);
+    for e in &page.elements {
+        let a = e.area;
+        println!("{e}  {}x{} at {},{}", a.w, a.h, a.x, a.y);
+    }
     Ok(())
 }
 

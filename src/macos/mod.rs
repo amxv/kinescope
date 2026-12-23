@@ -52,7 +52,18 @@ pub fn record(
     mut ready: impl FnMut() -> Result<()>,
 ) -> Result<Recorded> {
     guard::check()?;
-    let list = stream::displays()?;
+    let mut list = stream::displays()?;
+    // An app that starts kine and then opens its first window is not listed at once.
+    for _ in 0..10 {
+        if options
+            .exclude
+            .is_none_or(|pid| list.iter().any(|d| d.knows(pid)))
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        list = stream::displays()?;
+    }
     let first = match &options.display {
         Some(id) => list
             .iter()
@@ -73,7 +84,12 @@ pub fn record(
             let _ = sender.send(Message::Stop);
         }
     });
-    let mut movie = movie::Movie::create(&folder.join("video.mp4"), width, height, &options.audio)?;
+    // Beside the start of the capture, because both take their time.
+    let mut making = Some(std::thread::spawn({
+        let (path, audio) = (folder.join("video.mp4"), options.audio.clone());
+        move || movie::Movie::create(&path, width, height, &audio)
+    }));
+    let mut movie: Option<movie::Movie> = None;
     let clicks_from = clicks::watch(sender.clone());
     let stream = Stream::start(first, options, sender)?;
 
@@ -153,13 +169,18 @@ pub fn record(
                 }
             }
         }
-        movie.retry();
+        if let Some(movie) = &mut movie {
+            movie.retry();
+        }
         let wake = [
             end,
             quiet.map(|q| last_change + q),
             unsettled.then_some(last_change + settle),
             (follow && state.is_some()).then_some(looked + LOOK),
-            movie.behind().then_some(now + Duration::from_millis(5)),
+            movie
+                .as_ref()
+                .is_some_and(movie::Movie::behind)
+                .then_some(now + Duration::from_millis(5)),
             state.is_none().then_some(started + Duration::from_secs(10)),
         ]
         .into_iter()
@@ -186,7 +207,9 @@ pub fn record(
                 }
             }
             Message::Audio(kind, sample) => {
-                if state.is_some() && seconds(&sample) >= start {
+                if let Some(movie) = &mut movie
+                    && seconds(&sample) >= start
+                {
                     movie.push_audio(kind, &sample);
                 }
             }
@@ -211,7 +234,6 @@ pub fn record(
                         width,
                         height,
                     )?;
-                    movie.start(first, start)?;
                     started = Instant::now()
                         .checked_sub(Duration::from_secs_f64((host_now() - start).max(0.0)))
                         .unwrap_or(started);
@@ -219,16 +241,22 @@ pub fn record(
                     started_at = unix_time() - (host_now() - start);
                     state = Some(begun);
                     ready()?;
+                    if let Some(making) = making.take() {
+                        let mut made = making
+                            .join()
+                            .map_err(|_| anyhow!("creating the video crashed"))??;
+                        made.start(first, start);
+                        movie = Some(made);
+                    }
                     continue;
                 };
                 changes.clear();
-                // What is said to have changed is right only for a display in its own size, and
-                // the first frames of a new one may be on their way together with old ones.
+                // What is said to have changed is right only for a display in its own size. Right
+                // after the beginning and after a change of display, frames may have been skipped.
                 let known = display.id == first.id
-                    && (shown.len() == 1
-                        || seconds(&sample) - start > shown[shown.len() - 1].at + 1.0);
+                    && seconds(&sample) - start > shown[shown.len() - 1].at + 1.0;
                 let dirty = dirty.filter(|_| known);
-                look(
+                let seen = look(
                     &sample,
                     |source| {
                         let whole = [CGRect::new(
@@ -256,13 +284,18 @@ pub fn record(
                     },
                     width,
                     height,
-                )?;
+                );
+                if let Err(why) = seen {
+                    break Some(why.to_string());
+                }
                 if !changes.is_empty() {
                     changed_at = seconds(&sample) - start;
                     analyzer.push(changed_at, &changes);
                     last_change = Instant::now();
                     unsettled = true;
-                    movie.push(sample);
+                    if let Some(movie) = &mut movie {
+                        movie.push(sample);
+                    }
                 }
             }
         }
@@ -283,7 +316,7 @@ pub fn record(
     if let Some(why) = failure {
         eprintln!("kine: the recording ended early: {why}");
     }
-    let (frames, merged) = movie.finish(end)?;
+    let (frames, merged) = movie.context("the video was not started")?.finish(end)?;
     Ok(Recorded {
         analyzer,
         started_at,

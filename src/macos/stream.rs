@@ -61,6 +61,13 @@ impl Display {
             && (f.origin.y..f.origin.y + f.size.height).contains(&p.y)
     }
 
+    /// Whether this process is among the apps that can be left out.
+    pub fn knows(&self, process: i32) -> bool {
+        self.apps
+            .iter()
+            .any(|a| unsafe { a.processID() } == process)
+    }
+
     fn filter(&self, exclude: Option<i32>) -> Retained<SCContentFilter> {
         let left_out: Vec<_> = self
             .apps

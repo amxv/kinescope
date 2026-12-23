@@ -3,6 +3,8 @@
 ## 0.1.2 (2026-12-23)
 
 - Record whichever display you are working on: with `--follow` on a Mac, the video goes along when the pointer moves to another display. `displays` in the timeline says which one it shows from when on.
+- Recordings on a Mac start in about half the time.
+- An error while recording on a Mac ends the clip there instead of losing it.
 
 ## 0.1.1 (2026-12-23)
 

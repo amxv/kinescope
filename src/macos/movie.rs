@@ -26,6 +26,9 @@ pub struct Movie {
     merged: usize,
 }
 
+// It is used by one thread at a time.
+unsafe impl Send for Movie {}
+
 type Settings = NSDictionary<NSString, AnyObject>;
 
 fn settings(pairs: &[(&NSString, &AnyObject)]) -> Retained<Settings> {
@@ -38,6 +41,7 @@ fn key(name: Option<&NSString>) -> Result<&NSString> {
 }
 
 impl Movie {
+    /// Ready to write. This takes a few tenths of a second, in which the encoders are set up.
     pub fn create(path: &Path, width: usize, height: usize, audio: &[Audio]) -> Result<Self> {
         let number = |v: f64| NSNumber::new_f64(v);
         let whole = |v: usize| NSNumber::new_usize(v);
@@ -96,28 +100,28 @@ impl Movie {
                     ))
                 })
                 .collect::<Result<_>>()?;
-            Ok(Self {
+            let movie = Self {
                 writer,
                 video,
                 audio,
                 pending: None,
                 frames: 0,
                 merged: 0,
-            })
+            };
+            if !movie.writer.startWriting() {
+                bail!("cannot write the video: {}", movie.why());
+            }
+            Ok(movie)
         }
     }
 
     /// Second 0 of the video is `at` on the host clock, which may be after the first frame came.
-    pub fn start(&mut self, first: Sample, at: f64) -> Result<()> {
-        if !unsafe { self.writer.startWriting() } {
-            bail!("cannot write the video: {}", self.why());
-        }
+    pub fn start(&mut self, first: Sample, at: f64) {
         unsafe {
             self.writer
                 .startSessionAtSourceTime(CMTime::with_seconds(at, 1_000_000_000))
         };
         self.push(first);
-        Ok(())
     }
 
     pub fn push(&mut self, sample: Sample) {

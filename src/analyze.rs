@@ -10,6 +10,16 @@ const FLICKER_SECONDS: f64 = 0.15;
 const PAST: usize = 20;
 /// Quiet this long separates two activities.
 pub const SETTLE_SECONDS: f64 = 0.3;
+/// Movement of a part of the screen can hide a flicker in it. It is reported when it lasts at
+/// least this long, because nearly every page has shorter transitions,
+const UNCLEAR_SECONDS: f64 = 0.5;
+/// and when it affects one in so many tiles, because a spinner hides next to nothing.
+const UNCLEAR_SHARE: usize = 10;
+/// Movement goes on if its next frame comes within this time. Browsers draw a page that moves
+/// as a whole about 20 times a second.
+const MOVING_SECONDS: f64 = 0.1;
+/// How many tiles around a flicker are looked at to see whether it only moved.
+const VICINITY: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
@@ -78,6 +88,17 @@ pub struct Flicker {
     pub on: Option<String>,
 }
 
+/// A stretch in which a part of the screen moved so much that a flicker in it can't be told from it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Unclear {
+    pub start: f64,
+    pub end: f64,
+    pub area: Rect,
+    /// What is there, on a page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+}
+
 pub struct Change {
     pub tile: usize,
     pub before: u64,
@@ -125,6 +146,9 @@ pub struct Analyzer {
     changed: Vec<Option<Return>>,
     candidates: Vec<Candidate>,
     activities: Vec<Activity>,
+    /// Since when and until when there was movement around each tile.
+    moving: Vec<(f64, f64)>,
+    unclear: Vec<Unclear>,
 }
 
 /// What happened in a recording.
@@ -133,6 +157,7 @@ pub struct Findings {
     pub flickers: Vec<Flicker>,
     /// Small flickers left out because they belong to a constant animation.
     pub animated: usize,
+    pub unclear: Vec<Unclear>,
 }
 
 impl Analyzer {
@@ -148,6 +173,8 @@ impl Analyzer {
             changed: vec![None; tiles],
             candidates: vec![],
             activities: vec![],
+            moving: vec![(f64::NEG_INFINITY, f64::NEG_INFINITY); tiles],
+            unclear: vec![],
         }
     }
 
@@ -223,6 +250,72 @@ impl Analyzer {
         for c in changes {
             self.changed[c.tile] = None;
         }
+        self.watch_movement(at, changes);
+    }
+
+    /// Notes where `judge` would take a flicker for a part of the movement around it.
+    fn watch_movement(&mut self, at: f64, changes: &[Change]) {
+        let tiles = self.current.len();
+        // Too few to matter anywhere.
+        if changes.len() * 5 * UNCLEAR_SHARE < tiles {
+            return;
+        }
+        let (columns, rows) = (self.columns, tiles / self.columns);
+        // How many tiles changed above and to the left of each corner.
+        let wide = columns + 1;
+        let mut sums = vec![0usize; wide * (rows + 1)];
+        for c in changes {
+            sums[(c.tile / columns + 1) * wide + c.tile % columns + 1] = 1;
+        }
+        for row in 1..=rows {
+            for col in 1..=columns {
+                let i = row * wide + col;
+                sums[i] = sums[i] + sums[i - 1] + sums[i - wide] - sums[i - wide - 1];
+            }
+        }
+        let mut long = vec![];
+        for (tile, (since, until)) in self.moving.iter_mut().enumerate() {
+            let (col, row) = (tile % columns, tile / columns);
+            let (x0, x1) = (
+                col.saturating_sub(VICINITY),
+                (col + VICINITY + 1).min(columns),
+            );
+            let (y0, y1) = (row.saturating_sub(VICINITY), (row + VICINITY + 1).min(rows));
+            let count = sums[y1 * wide + x1] + sums[y0 * wide + x0]
+                - sums[y0 * wide + x1]
+                - sums[y1 * wide + x0];
+            if count * 5 <= (x1 - x0) * (y1 - y0) {
+                continue;
+            }
+            if at - *until > MOVING_SECONDS {
+                *since = at;
+            }
+            *until = at;
+            if at - *since >= UNCLEAR_SECONDS {
+                long.push(tile);
+            }
+        }
+        if long.len() * UNCLEAR_SHARE < tiles {
+            return;
+        }
+        let since = long.iter().map(|&t| self.moving[t].0);
+        let start = since.fold(at, f64::min);
+        let Some(area) = self.bounds(long.into_iter()) else {
+            return;
+        };
+        match self.unclear.last_mut() {
+            Some(u) if start <= u.end + MOVING_SECONDS => {
+                u.start = u.start.min(start);
+                u.end = at;
+                u.area = u.area.union(area);
+            }
+            _ => self.unclear.push(Unclear {
+                start,
+                end: at,
+                area,
+                on: None,
+            }),
+        }
     }
 
     fn neighbours(&self, tile: usize) -> impl Iterator<Item = usize> + use<> {
@@ -259,9 +352,10 @@ impl Analyzer {
         let (columns, rows) = (self.columns, self.current.len() / self.columns);
         let (x0, x1) = (area.x / TILE, (area.x + area.w).div_ceil(TILE));
         let (y0, y1) = (area.y / TILE, (area.y + area.h).div_ceil(TILE));
-        (y0.saturating_sub(4)..(y1 + 4).min(rows))
+        (y0.saturating_sub(VICINITY)..(y1 + VICINITY).min(rows))
             .flat_map(|r| {
-                (x0.saturating_sub(4)..(x1 + 4).min(columns)).map(move |c| r * columns + c)
+                (x0.saturating_sub(VICINITY)..(x1 + VICINITY).min(columns))
+                    .map(move |c| r * columns + c)
             })
             .filter(|t| !inside.contains(t))
             .collect()
@@ -385,6 +479,7 @@ impl Analyzer {
             activities: self.activities,
             flickers,
             animated,
+            unclear: self.unclear,
         }
     }
 }
@@ -591,6 +686,41 @@ mod tests {
         }
         let found = a.finish();
         assert!(found.flickers.is_empty(), "{:?}", found.flickers);
+    }
+
+    /// These tiles look new in every frame, 20 times a second.
+    fn movement(tiles: std::ops::Range<usize>, seconds: f64) -> Findings {
+        let mut a = Analyzer::new(160, 160, vec![0; 100]);
+        for i in 0..=(seconds * 20.0) as u64 {
+            let changes: Vec<Change> = tiles
+                .clone()
+                .map(|tile| Change {
+                    tile,
+                    before: a.hash(tile),
+                    after: i + 1,
+                    amount: 9.0,
+                })
+                .collect();
+            a.push(1.0 + i as f64 * 0.05, &changes);
+        }
+        a.finish()
+    }
+
+    #[test]
+    fn long_movement_of_a_large_part_is_unclear() {
+        let found = movement(0..100, 2.0).unclear;
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!((found[0].start - 1.0).abs() < 0.001 && (found[0].end - 3.0).abs() < 0.001);
+        assert_eq!((found[0].area.w, found[0].area.h), (160, 160));
+    }
+
+    #[test]
+    fn short_or_small_movement_is_not_unclear() {
+        assert!(movement(0..100, 0.4).unclear.is_empty());
+        assert!(movement(0..2, 2.0).unclear.is_empty());
+        // Two changes of the whole screen with a pause between them.
+        let all = |look: u64| (0..100).map(|t| (t, look)).collect::<Vec<_>>();
+        assert!(play(&[(1.0, &all(1)), (1.8, &all(2))]).unclear.is_empty());
     }
 
     #[test]

@@ -15,17 +15,12 @@ It works with Chromium browsers: Chrome, Edge, Brave and the ones that automatio
 
 ## With agent-browser
 
-Open the page, start kine on the same browser, and do the action when kine is ready:
+Open the page, and let kine record what an action does to it:
 
 ```sh
 agent-browser open http://localhost:3000
 
-kine record clip --browser "$(agent-browser get cdp-url)" --events --until-still 1 --seconds 20 |
-while read -r event; do
-  case "$event" in *'"ready"'*) agent-browser click "#options" & ;; esac
-done
-
-kine show clip
+kine check clip --browser "$(agent-browser get cdp-url)" -- agent-browser click "#options"
 ```
 
 ```text
@@ -81,7 +76,7 @@ Each line has the role and name that assistive technology gets, then the tag wit
 
 ## What it can miss
 
-- **Changes while the whole page moves.** The browser then sends about 20 pictures a second instead of 60, and kine reports no flickers in front of such a background. Next to a spinner or over a scrolling page it does.
+- **Changes while the whole page moves.** kine finds no flickers in front of such a background. It says so, and `kine assert` ends with [status 4](/docs/commands#exit-status). Next to a spinner or over a scrolling page it finds them.
 - **The inside of frames from other places.** They are in the picture, but have no names.
 - **What is drawn on a canvas** has a place, but no name.
 - **Other tabs.** kine records one. It stays with it when it goes to another address, and stops when it is closed, changes its size or goes to the background.

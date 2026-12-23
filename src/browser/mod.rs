@@ -50,9 +50,10 @@ enum Message {
 }
 
 /// Reports where the user or an agent clicks. It runs apart from the page's own scripts, which
-/// can't see it.
+/// can't see it. It stays until the page goes away, so every recording has a name of its own for
+/// `REPORT`, or it would also hear the listeners of those before it.
 const CLICKS: &str = "if (window === window.top) addEventListener('mousedown', e => {
-  if (e.isTrusted) kineClick(JSON.stringify([Date.now() / 1000, e.clientX, e.clientY, e.button]))
+  if (e.isTrusted) REPORT(JSON.stringify([Date.now() / 1000, e.clientX, e.clientY, e.button]))
 }, { capture: true, passive: true })";
 
 /// The least time between two frames. A Mac can't finish a video in which two share a moment.
@@ -213,12 +214,13 @@ pub fn record(
     receiver.call("Page.enable", json!({}))?;
     // Clicks are reported only to those who listen to scripts.
     receiver.call("Runtime.enable", json!({}))?;
-    let world = format!("kine-{}", std::process::id());
+    let report = format!("kine{}_{}", std::process::id(), (unix_time() * 1e6) as u64);
     receiver.call(
         "Runtime.addBinding",
-        json!({ "name": "kineClick", "executionContextName": world }),
+        json!({ "name": report, "executionContextName": report }),
     )?;
-    let script = json!({ "source": CLICKS, "worldName": world, "runImmediately": true });
+    let source = CLICKS.replace("REPORT", &report);
+    let script = json!({ "source": source, "worldName": report, "runImmediately": true });
     receiver.call("Page.addScriptToEvaluateOnNewDocument", script)?;
     // Browsers draw 60 times a second at most.
     let every = options
@@ -263,6 +265,7 @@ pub fn record(
 
     let mut recording = Recording {
         sender: &sender,
+        report,
         state: None,
         started_at: 0.0,
         asked: HashMap::new(),
@@ -274,7 +277,6 @@ pub fn record(
     };
     let began = Instant::now();
     let settle = Duration::from_secs_f64(SETTLE_SECONDS);
-    let quiet = options.until_still.map(Duration::from_secs_f64);
     let mut started = began;
     let mut last_change = began;
     let mut changed_at = 0.0;
@@ -292,7 +294,8 @@ pub fn record(
             .seconds
             .map(|s| started + Duration::from_secs_f64(s));
         if recording.state.is_some()
-            && (end.is_some_and(|e| now >= e) || quiet.is_some_and(|q| now >= last_change + q))
+            && (end.is_some_and(|e| now >= e)
+                || options.quiet_by(last_change).is_some_and(|q| now >= q))
         {
             break None;
         }
@@ -310,7 +313,7 @@ pub fn record(
         }
         let wake = [
             end,
-            quiet.map(|q| last_change + q),
+            options.quiet_by(last_change),
             unsettled.then_some(last_change + settle),
             behind.then_some(now + Duration::from_millis(5)),
             recording.state.is_none().then_some(first_by),
@@ -403,7 +406,7 @@ pub fn record(
     sender.close();
     drop(messages);
     let _ = reader.join();
-    recording.finish(seconds)
+    recording.finish(seconds, failure)
 }
 
 fn whole(w: usize, h: usize) -> Rect {
@@ -419,6 +422,8 @@ enum Half {
 
 struct Recording<'a> {
     sender: &'a Sender,
+    /// What a click calls.
+    report: String,
     state: Option<(Canvas, Analyzer, Film)>,
     started_at: f64,
     /// Requests under way, by number: which half of the page, and for which moment.
@@ -456,7 +461,7 @@ impl Recording<'_> {
         }
         let params = &message["params"];
         match message["method"].as_str()? {
-            "Runtime.bindingCalled" if params["name"] == "kineClick" => {
+            "Runtime.bindingCalled" if params["name"] == self.report => {
                 let click: [f64; 4] = serde_json::from_str(params["payload"].as_str()?).ok()?;
                 let at = click[0] - self.started_at;
                 if self.state.is_some() && at >= 0.0 {
@@ -519,7 +524,7 @@ impl Recording<'_> {
         }
     }
 
-    fn finish(self, seconds: f64) -> Result<(Recorded, Pages)> {
+    fn finish(self, seconds: f64, ended_early: Option<String>) -> Result<(Recorded, Pages)> {
         let (canvas, analyzer, film) = self.state.context("nothing was recorded")?;
         let filmed = film.finish(seconds)?;
         let clicks = self.clicks.into_iter().map(|c| Click {
@@ -534,6 +539,7 @@ impl Recording<'_> {
             scale: self.scale,
             displays: vec![],
             visits: self.visits,
+            ended_early,
             width: canvas.width,
             height: canvas.height,
             filmed,

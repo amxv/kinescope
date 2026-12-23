@@ -130,6 +130,7 @@ pub fn record(
         filmed,
         clicks: vec![],
         visits: vec![],
+        ended_early: None,
     })
 }
 

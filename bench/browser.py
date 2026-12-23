@@ -47,10 +47,12 @@ class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/go":
             go.wait()
+        if self.path == "/start":
+            go.set()
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
-        self.wfile.write(b"" if self.path == "/go" else PAGE.encode())
+        self.wfile.write(b"" if self.path in ("/go", "/start") else PAGE.encode())
 
     def do_POST(self):
         truth.put(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -65,7 +67,7 @@ site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
 site.daemon_threads = True
 threading.Thread(target=site.serve_forever, daemon=True).start()
 browser = subprocess.Popen(
-    [chrome, "--headless=new", "--no-first-run", "--no-sandbox", f"--user-data-dir={folder}/profile", "--remote-debugging-port=0", "about:blank"],
+    [chrome, "--headless=new", "--no-first-run", "--no-sandbox", "--window-size=1280,800", f"--user-data-dir={folder}/profile", "--remote-debugging-port=0", "about:blank"],
     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
 )
 told = folder / "profile/DevToolsActivePort"
@@ -98,6 +100,17 @@ try:
         assert {f["on"] for f in t["flickers"]} == {'menu "Options" (div.menu.card)'}, t["flickers"]
         assert "menuitem \"Copy\"" in subprocess.run([kine, "page", clip], check=True, capture_output=True, text=True).stdout
         subprocess.run([kine, "frame", clip, "--at", "0.1", folder / "frame.png"], check=True)
+        # `kine check` runs a command that makes the page start: it flashes, moves as a whole, or does nothing.
+        start = [sys.executable, "-c", f"import urllib.request as r; r.urlopen('http://127.0.0.1:{site.server_port}/start')"]
+        for scene, count, command, status in (("quiet", 1, start, 3), ("full", 4, start, 4), ("still", 0, start, 4), ("still", 0, ["false"], 1)):
+            go.clear()
+            tab = json.load(urllib.request.urlopen(urllib.request.Request(
+                f"http://127.0.0.1:{port}/json/new?http://127.0.0.1:{site.server_port}/?{scene},50,{count}", method="PUT")))
+            time.sleep(1)
+            done = subprocess.run([kine, "check", "--browser", port, "--page", f"?{scene},50", folder / f"check-{scene}-{command[0] == 'false'}", "--", *command],
+                                  capture_output=True, text=True)
+            assert done.returncode == status, (scene, command[0], done)
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/json/close/{tab['id']}")
         print("recording a page works")
         sys.exit()
     wanted = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -106,7 +119,7 @@ try:
             continue
         for ms in (100, 50, 33, 17):
             _, t, seen = record(scene, ms, 30)
-            used, errors = set(), []
+            used, errors, silent = set(), [], 0
             for at, length in seen:
                 for i, f in enumerate(t["flickers"]):
                     a = f["area"]
@@ -114,14 +127,18 @@ try:
                         used.add(i)
                         errors.append(abs(f["seconds"] * 1000 - length))
                         break
+                else:
+                    # A flash may be missed only where kine says that it could be.
+                    moment = at - t["started_at"]
+                    silent += not any(u["start"] <= moment <= u["end"] for u in t.get("unclear", []))
             named = sum('"Options"' in t["flickers"][i].get("on", "") for i in used)
-            print(f"{scene:>8} {ms:>3} ms: found {len(used)}/{len(seen)}, named {named}, false {len(t['flickers']) - len(used)}, "
+            print(f"{scene:>8} {ms:>3} ms: found {len(used)}/{len(seen)}, named {named}, missed without a word {silent}, false {len(t['flickers']) - len(used)}, "
                   f"length off by at most {max(errors, default=0):.0f} ms, {t['frames'] / t['seconds']:.0f} frames/s, cpu {t['cpu_seconds'] / t['seconds'] * 100:.1f}%", flush=True)
             if "--list" in sys.argv:
                 print(*[f for i, f in enumerate(t["flickers"]) if i not in used][:6], sep="\n")
     if not wanted or "still" in wanted:
         _, t, _ = record("still", 0, 0)
-        print(f"   still: false {len(t['flickers'])}, {t['frames']} frames, cpu {t['cpu_seconds'] / t['seconds'] * 100:.1f}%")
+        print(f"   still: false {len(t['flickers'])}, unclear {len(t.get('unclear', []))}, {t['frames']} frames, cpu {t['cpu_seconds'] / t['seconds'] * 100:.1f}%")
 finally:
     browser.terminate()
     browser.wait()

@@ -32,6 +32,28 @@ Records a display, or a page in a browser, into the folder `CLIP`, which must no
 
 Fewer frames per second save work, but a flicker shorter than the time between two frames can be missed.
 
+## kine check
+
+```sh
+kine check [CLIP] [OPTIONS] -- COMMAND
+```
+
+Records what a command does, and says whether anything flickered. It starts the command once the first picture is in, waits until it is done and nothing has changed for a second, and prints the same as [`kine show`](#kine-show), then what is wrong, and the folder of the clip.
+
+```sh
+kine check --browser 9222 -- agent-browser click "#options"
+```
+
+| Option | Meaning |
+|---|---|
+| `--browser ADDRESS`, `--page TEXT`, `--display ID` | What to record, as for [`kine record`](#kine-record) |
+| `--settles-within N` | Also test that no activity took longer than N seconds |
+| `--repeat N` | Do it N times, with a clip for each. If any run flickered, the result is false. |
+| `--until-still N` | How long it must be quiet at the end. By default 1 second. |
+| `--seconds N` | Stop after N seconds in any case. By default 20. A command that isn't done by then is stopped. |
+
+The [exit status](#exit-status) is the same as for `kine assert`. It is 4 also if the command changed nothing that can be seen, and 1 if the command failed. What the command prints goes to stderr.
+
 ## kine displays
 
 Lists the displays that can be recorded. Each line starts with the ID for `--display`.
@@ -48,6 +70,8 @@ Prints what happened, in the order of time:
 |---|---|
 | `changed for 0.32s, 3 frames, 944x720 at 160,0` | The screen kept changing from here on for 0.32 seconds, in this part of it |
 | `FLICKER for 40 ms, 288x320 at 768,64` | This part changed and was exactly as before 40 ms later |
+| `moved for 2.10s, which can hide a flicker, 1280x720 at 0,0` | So much moved here that a flicker could have gone unseen |
+| `the command started`, `the command was done` | The command that `kine check` ran |
 | `settled, stills/000.873.png` | The screen was quiet, and this is what it showed |
 | `shows display 1 from here on, 1728x1080 at 96,0` | The recording went along to another display, which fills this part of the video |
 | `click at 540,310` | A click, on a Mac and if permitted |
@@ -94,7 +118,7 @@ kine assert CLIP [--no-flicker] [--settles-within SECONDS]
 | `--no-flicker` | Nothing flickered |
 | `--settles-within N` | No activity took longer than N seconds |
 
-With both, both must be true. It prints one line for everything that was not.
+With both, both must be true. It prints one line for everything that was not, and for every stretch in which it can't tell.
 
 ## kine upgrade
 
@@ -112,3 +136,4 @@ Replaces this kine with the latest release. `--check` only says whether there is
 | 1 | An error. The reason is on stderr. |
 | 2 | An unknown command or option |
 | 3 | The assertion is false |
+| 4 | kine can't tell, and says why. Neither a pass nor a fail. |

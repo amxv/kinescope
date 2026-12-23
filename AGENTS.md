@@ -102,6 +102,7 @@ The screen on the home page (`docs/src/landing/`) is a real little app with a re
 - A kine inside an app records only when that app started it. macOS lends an app's screen recording permission to every program in its bundle, so without `guard.rs` any program could record through steno.
 - kine never triggers a permission prompt except the one for screen recording, and the microphone's when asked to record it.
 - With `--browser`, kine only watches: it never changes the page, and scripts on it can't see kine. It connects only to the address it was given. Otherwise only `src/update.rs` uses the network, through curl, and only when the user asks for it. A kine inside an app never replaces itself.
+- Never pass silently. What kine can't see goes into `unclear` or `ended_early`, and ends an assertion with status 4.
 - The recorder must not wait for slow work. Stills are compressed on another thread.
 
 ## Changing flicker detection

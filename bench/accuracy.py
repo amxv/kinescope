@@ -24,7 +24,7 @@ for kind, ms in [*(("flash", ms) for ms in (100, 50, 33, 16.7, 8, 4)), *((kind, 
 for args in (("caret", 6), ("move", 5, 6), ("move", 5, 25), ("move", 5, 60), ("move", 5, 90), ("move", 5, 120), ("scroll", 4, 3), ("scroll", 4, 7), ("scroll", 4, 16), ("scroll", 4, 40), ("full", 4)):
     if only and args[0] not in only: continue
     t, _ = clip("-".join(map(str, args)), *args)
-    print(f"{' '.join(map(str, args)):>12}: false flickers {len(t['flickers'])}, {t['frames']} frames, {t['merged_frames']} merged, cpu {t['cpu_seconds'] / t['seconds'] * 100:.1f}%")
+    print(f"{' '.join(map(str, args)):>12}: false flickers {len(t['flickers'])}, unclear for {sum(u['end'] - u['start'] for u in t.get('unclear', [])):.1f} of {t['seconds']:.1f} s, {t['frames']} frames, {t['merged_frames']} merged, cpu {t['cpu_seconds'] / t['seconds'] * 100:.1f}%")
     if "--list" in sys.argv: print(*t["flickers"][:6], sep="\n")
 if "--keep" in sys.argv: print(folder)
 else: shutil.rmtree(folder)

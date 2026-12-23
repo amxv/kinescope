@@ -34,6 +34,16 @@ kine frame clip --at 0.84 during.png
 kine frame clip --at 0.90 after.png
 ```
 
+## When kine can't tell
+
+If a tenth of the screen or more keeps moving for half a second or longer, a flicker there looks like a part of the movement. Then kine neither says that all is well nor that something is wrong:
+
+```text
+can't tell from 0.350s to 3.050s: movement can hide a flicker, div#background
+```
+
+The exit status is 4. Turn that movement off and record again, or look at frames from that time. A flicker that kine did find still counts, with status 3.
+
 ## Slow changes
 
 An activity is a stretch in which the screen kept changing, up to the moment it was quiet for 0.3 seconds. Test how long it took:
@@ -46,10 +56,10 @@ This is true if no activity took longer than 0.4 seconds. You can use both tests
 
 ## What it can miss
 
-- **A flicker under another animation in the same place.** If something fades over the spot at the same time, the picture never returns to exactly what it was. Test with that animation turned off.
+- **A flicker under another animation in the same place.** If something fades over the spot at the same time, the picture never returns to exactly what it was. If it covers much of the screen for half a second or longer, kine [says that it can't tell](#when-kine-cant-tell). It says nothing about shorter or smaller ones, because nearly every page has some. Test with that animation turned off.
 - **A flash of a single frame at the display's full rate, now and then.** On a Mac in normal use, kine found 57 of 60 flashes that lasted one frame at 60 Hz.
 - **Anything longer than 150 milliseconds.** It appears in the timeline as an ordinary change.
 
 And it can report something that isn't a bug: a small thing that jumps a little further than its own width on every frame. What flashes at the same place in even intervals is usually meant to.
 
-A flicker often shows up only sometimes. Record the same action a few times before you trust that it is gone.
+A flicker often shows up only sometimes. Record the same action a few times before you trust that it is gone, for example with [`kine check --repeat 5`](/docs/commands#kine-check).

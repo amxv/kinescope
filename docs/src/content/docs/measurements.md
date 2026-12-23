@@ -49,6 +49,8 @@ In a headless Chrome on Linux, on a page of 1280 by 720 with a menu that flashed
 | While the page scrolls | 17 to 100 ms | 120 of 120 | 1 |
 | In front of a background that changes as a whole | 17 to 100 ms | 0 of 120 | 0 |
 
+For all flashes that it missed, kine said that it can't tell.
+
 kine used 1 percent of a core on a page where nothing happened, and 35 to 50 percent beside the spinner and while scrolling, because every picture comes compressed.
 
 On a Mac in use nobody knows how much really flickered, so what kine reported beside the test flashes was not scored.

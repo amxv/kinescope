@@ -114,7 +114,6 @@ pub fn record(
     let mut follow = options.follow;
     let mut changes = vec![];
     let settle = Duration::from_secs_f64(SETTLE_SECONDS);
-    let quiet = options.until_still.map(Duration::from_secs_f64);
     let failure = loop {
         let now = Instant::now();
         if state.is_none() && now >= started + Duration::from_secs(10) {
@@ -124,7 +123,8 @@ pub fn record(
             .seconds
             .map(|s| started + Duration::from_secs_f64(s));
         if state.is_some()
-            && (end.is_some_and(|e| now >= e) || quiet.is_some_and(|q| now >= last_change + q))
+            && (end.is_some_and(|e| now >= e)
+                || options.quiet_by(last_change).is_some_and(|q| now >= q))
         {
             break None;
         }
@@ -165,7 +165,7 @@ pub fn record(
         }
         let wake = [
             end,
-            quiet.map(|q| last_change + q),
+            options.quiet_by(last_change),
             unsettled.then_some(last_change + settle),
             (follow && state.is_some()).then_some(looked + LOOK),
             movie
@@ -302,7 +302,7 @@ pub fn record(
             failure.unwrap_or_else(|| "stopped before the first picture".into())
         );
     };
-    if let Some(why) = failure {
+    if let Some(why) = &failure {
         eprintln!("kine: the recording ended early: {why}");
     }
     let (frames, merged) = movie.context("the video was not started")?.finish(end)?;
@@ -321,6 +321,7 @@ pub fn record(
         },
         clicks,
         visits: vec![],
+        ended_early: failure,
     })
 }
 

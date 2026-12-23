@@ -1,8 +1,10 @@
 //! timeline.json, the contract between recorders and whoever reads a clip.
-use crate::analyze::{Activity, Flicker, Rect};
+use crate::analyze::{Activity, Flicker, Rect, Unclear};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 /// Times are seconds from the start of the video. Places are pixels of the video.
 #[derive(Serialize, Deserialize)]
@@ -29,11 +31,27 @@ pub struct Timeline {
     pub flickers: Vec<Flicker>,
     /// Small flickers left out of `flickers` because they belong to a constant animation.
     pub animated: usize,
+    /// Where movement could have hidden a flicker, and when.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unclear: Vec<Unclear>,
+    /// Why the recording ended before it should have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_early: Option<String>,
+    /// The command that `kine check` ran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<Ran>,
     pub stills: Vec<Still>,
     pub clicks: Vec<Click>,
     /// The addresses that a recorded page went to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub visits: Vec<Visit>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Ran {
+    pub start: f64,
+    /// When it was done. It may have gone on after the recording.
+    pub end: f64,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -174,6 +192,25 @@ pub struct Options {
     pub audio: Vec<Audio>,
     /// A process whose windows are left out of the picture.
     pub exclude: Option<i32>,
+    /// Filled when the command that the recording is about is done. Before that, `until_still`
+    /// ends nothing.
+    pub busy: Option<Arc<OnceLock<Instant>>>,
+}
+
+impl Options {
+    /// When to stop if nothing changes any more. While a command runs this is always a little
+    /// ahead, so that a recorder looks again soon.
+    pub fn quiet_by(&self, last_change: Instant) -> Option<Instant> {
+        let quiet = Duration::from_secs_f64(self.until_still?);
+        let since = match &self.busy {
+            None => last_change,
+            Some(done) => match done.get() {
+                Some(at) => last_change.max(*at),
+                None => return Some(Instant::now() + Duration::from_millis(50)),
+            },
+        };
+        Some(since + quiet)
+    }
 }
 
 /// What a recorder found, next to the files it wrote.
@@ -188,6 +225,7 @@ pub struct Recorded {
     pub filmed: Filmed,
     pub clicks: Vec<Click>,
     pub visits: Vec<Visit>,
+    pub ended_early: Option<String>,
 }
 
 /// What was written while recording.

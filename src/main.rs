@@ -15,6 +15,9 @@ use picture::Picture;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::Instant;
 
 /// Record a screen so an agent can check what changed, when and where.
 #[derive(Parser)]
@@ -28,6 +31,9 @@ struct Cli {
 enum Command {
     /// Record a display, or a page in a browser, into a clip folder.
     Record(Record),
+    /// Record what a command does to a page or a display, and say whether anything flickered.
+    /// Exit status 0 if not, 3 if so, 4 if kine can't tell.
+    Check(Check),
     /// List the displays that can be recorded.
     Displays,
     /// Print what happened in a clip.
@@ -54,7 +60,7 @@ enum Command {
     },
     /// Put the stills of a clip on one picture, at most 20, and print their times.
     Sheet { clip: PathBuf, output: PathBuf },
-    /// Test a clip. Exit status 0 if true, 3 if false.
+    /// Test a clip. Exit status 0 if true, 3 if false, 4 if kine can't tell.
     Assert(Assert),
     /// Replace this kine with the latest release.
     Upgrade {
@@ -112,6 +118,37 @@ struct Record {
 }
 
 #[derive(Args)]
+struct Check {
+    /// The clip folder to create, with one inside for each run if there are several. A new one in
+    /// the temporary directory by default.
+    output: Option<PathBuf>,
+    /// Record a page instead, through the debugging address or port of a Chromium browser. It needs no window.
+    #[arg(long, value_name = "ADDRESS", conflicts_with = "display")]
+    browser: Option<String>,
+    /// Which page, by a part of its address or title. By default the only visible one.
+    #[arg(long, value_name = "TEXT", requires = "browser")]
+    page: Option<String>,
+    /// A display from `kine displays`. By default the one with the pointer, or $DISPLAY on Linux.
+    #[arg(long)]
+    display: Option<String>,
+    /// Also test that every activity ended within this many seconds.
+    #[arg(long)]
+    settles_within: Option<f64>,
+    /// Stop once the command is done and nothing has changed for this many seconds.
+    #[arg(long, default_value_t = 1.0)]
+    until_still: f64,
+    /// Stop after this many seconds in any case.
+    #[arg(long, default_value_t = 20.0)]
+    seconds: f64,
+    /// Do it this many times, for what happens only sometimes.
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=100))]
+    repeat: u32,
+    /// What to run, after `--`. It starts once the first picture is in.
+    #[arg(last = true, required = true)]
+    command: Vec<String>,
+}
+
+#[derive(Args)]
 struct Assert {
     clip: PathBuf,
     /// Nothing flashed.
@@ -135,6 +172,7 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command {
         Command::Record(args) => record(args)?,
+        Command::Check(args) => return check(args),
         Command::Displays => system::displays()?
             .iter()
             .for_each(|(id, about)| println!("{id}  {about}")),
@@ -161,28 +199,18 @@ fn event(kind: &str, folder: &Path) -> Result<()> {
     Ok(out.flush()?)
 }
 
+fn positive(v: Option<f64>) -> bool {
+    v.is_none_or(|v| v.is_finite() && v > 0.0)
+}
+
 fn record(args: Record) -> Result<()> {
-    let positive = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && v > 0.0);
     if !positive(args.seconds)
         || !positive(args.until_still)
         || args.max_fps.is_some_and(|f| !(1.0..=240.0).contains(&f))
     {
         bail!("times must be above 0 and --max-fps from 1 to 240");
     }
-    let name = || {
-        format!(
-            "kine-{}-{}",
-            (clip::unix_time() * 1000.0) as u64,
-            std::process::id()
-        )
-    };
-    let folder = args
-        .output
-        .unwrap_or_else(|| std::env::temp_dir().join(name()));
-    std::fs::create_dir(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
-    let folder = folder.canonicalize()?;
-    std::fs::create_dir(folder.join("stills"))?;
-
+    let folder = create(args.output)?;
     let (stop, trigger) = std::os::unix::net::UnixStream::pair()?;
     for signal in [libc::SIGINT, libc::SIGTERM] {
         signal_hook::low_level::pipe::register(signal, trigger.try_clone()?)?;
@@ -203,7 +231,12 @@ fn record(args: Record) -> Result<()> {
         max_stills: 200,
         exclude: args.exclude,
         audio: audio.into_iter().filter(|a| a.0).map(|a| a.1).collect(),
+        busy: None,
     };
+    let target = args.browser.map(|browser| browser::Target {
+        browser,
+        page: args.page,
+    });
     let ready = || {
         if args.events {
             event("ready", &folder)
@@ -211,22 +244,56 @@ fn record(args: Record) -> Result<()> {
             Ok(())
         }
     };
-    let recorded = match args.browser {
-        Some(browser) => {
-            let target = browser::Target {
-                browser,
-                page: args.page,
-            };
-            browser::record(&target, &options, &folder, stop, ready)
-                .map(|(recorded, pages)| (recorded, Some(pages)))
-        }
-        None => system::record(&options, &folder, stop, ready).map(|recorded| (recorded, None)),
+    let timeline = film(target.as_ref(), options, &folder, stop, ready)?;
+    save(&folder, &timeline)?;
+    if args.events {
+        event("complete", &folder)?
+    } else {
+        println!("{}", folder.display())
+    }
+    Ok(())
+}
+
+/// Makes the folder of a clip.
+fn create(output: Option<PathBuf>) -> Result<PathBuf> {
+    let name = || {
+        format!(
+            "kine-{}-{}",
+            (clip::unix_time() * 1000.0) as u64,
+            std::process::id()
+        )
+    };
+    let folder = output.unwrap_or_else(|| std::env::temp_dir().join(name()));
+    std::fs::create_dir(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
+    let folder = folder.canonicalize()?;
+    std::fs::create_dir(folder.join("stills"))?;
+    Ok(folder)
+}
+
+/// Written last, because a folder without it is unfinished.
+fn save(folder: &Path, timeline: &Timeline) -> Result<()> {
+    let data = serde_json::to_vec_pretty(timeline)?;
+    Ok(std::fs::write(folder.join("timeline.json"), data)?)
+}
+
+/// Records a page or a display into a folder, and finds out what happened.
+fn film(
+    target: Option<&browser::Target>,
+    options: Options,
+    folder: &Path,
+    stop: std::os::unix::net::UnixStream,
+    ready: impl FnMut() -> Result<()>,
+) -> Result<Timeline> {
+    let recorded = match target {
+        Some(target) => browser::record(target, &options, folder, stop, ready)
+            .map(|(recorded, pages)| (recorded, Some(pages))),
+        None => system::record(&options, folder, stop, ready).map(|recorded| (recorded, None)),
     };
     let (recorded, pages) = match recorded {
         Ok(r) => r,
         Err(error) => {
             // Nothing in it is of use without a timeline.
-            let _ = std::fs::remove_dir_all(&folder);
+            let _ = std::fs::remove_dir_all(folder);
             return Err(error);
         }
     };
@@ -238,12 +305,15 @@ fn record(args: Record) -> Result<()> {
         for f in &mut found.flickers {
             f.on = pages.name_flicker(f);
         }
+        for u in &mut found.unclear {
+            u.on = pages.name(u.area, u.start, u.end);
+        }
         std::fs::write(
             folder.join("page.json"),
             serde_json::to_vec_pretty(&pages.list())?,
         )?;
     }
-    let timeline = Timeline {
+    Ok(Timeline {
         version: 1,
         started_at: recorded.started_at,
         seconds: recorded.seconds,
@@ -259,20 +329,169 @@ fn record(args: Record) -> Result<()> {
         activities: found.activities,
         flickers: found.flickers,
         animated: found.animated,
+        unclear: found.unclear,
+        ended_early: recorded.ended_early,
+        command: None,
         stills: recorded.filmed.stills,
         clicks: recorded.clicks,
         visits: recorded.visits,
-    };
-    std::fs::write(
-        folder.join("timeline.json"),
-        serde_json::to_vec_pretty(&timeline)?,
-    )?;
-    if args.events {
-        event("complete", &folder)?
-    } else {
-        println!("{}", folder.display())
+    })
+}
+
+/// A command under way, and what is known once it is done.
+struct Running {
+    started_at: f64,
+    process: libc::pid_t,
+    waiting: std::thread::JoinHandle<std::io::Result<std::process::ExitStatus>>,
+}
+
+/// Starts a command whose output can't be mistaken for kine's own.
+fn start(command: &[String], done: Arc<OnceLock<Instant>>) -> Result<Running> {
+    use std::os::unix::process::CommandExt;
+    let mut child = std::process::Command::new(&command[0])
+        .args(&command[1..])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::io::stderr())
+        // Its own group, to stop everything that it started.
+        .process_group(0)
+        .spawn()
+        .with_context(|| format!("cannot run {}", command[0]))?;
+    Ok(Running {
+        started_at: clip::unix_time(),
+        process: child.id() as libc::pid_t,
+        waiting: std::thread::spawn(move || {
+            let status = child.wait();
+            let _ = done.set(Instant::now());
+            status
+        }),
+    })
+}
+
+fn check(args: Check) -> Result<ExitCode> {
+    if !positive(Some(args.seconds))
+        || !positive(Some(args.until_still))
+        || !positive(args.settles_within)
+    {
+        bail!("times must be above 0");
     }
-    Ok(())
+    let stopped = Arc::new(AtomicBool::new(false));
+    for signal in [libc::SIGINT, libc::SIGTERM] {
+        signal_hook::flag::register(signal, stopped.clone())?;
+    }
+    if args.repeat > 1
+        && let Some(all) = &args.output
+    {
+        std::fs::create_dir(all).with_context(|| format!("cannot create {}", all.display()))?;
+    }
+    let mut verdicts = vec![];
+    for run in 1..=args.repeat {
+        let output = match &args.output {
+            Some(all) if args.repeat > 1 => Some(all.join(run.to_string())),
+            output => output.clone(),
+        };
+        let (folder, timeline) = try_once(&args, output, &stopped)?;
+        let verdict = Verdict::new(&timeline, true, args.settles_within);
+        if args.repeat == 1 {
+            print(&folder, &timeline)?;
+        } else {
+            println!("run {run} of {}: {}", args.repeat, verdict.word());
+        }
+        verdict.print();
+        println!("{}", folder.display());
+        verdicts.push(verdict);
+    }
+    if args.repeat > 1 {
+        let count = |code| verdicts.iter().filter(|v| v.code() == code).count();
+        println!(
+            "{} passed, {} failed, {} unclear",
+            count(PASSED),
+            count(FAILED),
+            count(UNCLEAR)
+        );
+    }
+    let codes: Vec<u8> = verdicts.iter().map(Verdict::code).collect();
+    // One flicker is a fact, however many runs were unclear.
+    let worst = [FAILED, UNCLEAR].into_iter().find(|c| codes.contains(c));
+    Ok(ExitCode::from(worst.unwrap_or(PASSED)))
+}
+
+/// Records one run of the command until the screen is quiet after it.
+fn try_once(
+    args: &Check,
+    output: Option<PathBuf>,
+    stopped: &AtomicBool,
+) -> Result<(PathBuf, Timeline)> {
+    let folder = create(output)?;
+    let (stop, trigger) = std::os::unix::net::UnixStream::pair()?;
+    let signals = [libc::SIGINT, libc::SIGTERM]
+        .into_iter()
+        .map(|s| {
+            Ok(signal_hook::low_level::pipe::register(
+                s,
+                trigger.try_clone()?,
+            )?)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let done = Arc::new(OnceLock::new());
+    let options = Options {
+        display: args.display.clone(),
+        follow: false,
+        seconds: Some(args.seconds),
+        until_still: Some(args.until_still),
+        max_fps: None,
+        max_stills: 200,
+        exclude: None,
+        audio: vec![],
+        busy: Some(done.clone()),
+    };
+    let target = args.browser.clone().map(|browser| browser::Target {
+        browser,
+        page: args.page.clone(),
+    });
+    let mut running = None;
+    let filmed = film(target.as_ref(), options, &folder, stop, || {
+        running = Some(start(&args.command, done.clone())?);
+        Ok(())
+    });
+    signals.into_iter().for_each(|s| {
+        signal_hook::low_level::unregister(s);
+    });
+    let finished = done.get().is_some();
+    let ran = match running {
+        Some(running) => {
+            if !finished {
+                unsafe { libc::kill(-running.process, libc::SIGTERM) };
+            }
+            let status = running.waiting.join();
+            let status =
+                status.map_err(|_| anyhow::anyhow!("waiting for the command crashed"))??;
+            Some((running.started_at, status))
+        }
+        None => None,
+    };
+    let mut timeline = filmed?;
+    let (started_at, status) = ran.context("the command never started")?;
+    let since = |at: f64| (at - timeline.started_at).max(0.0);
+    let ago = done.get().map_or(0.0, |at| at.elapsed().as_secs_f64());
+    timeline.command = Some(clip::Ran {
+        start: since(started_at),
+        end: since(clip::unix_time() - ago),
+    });
+    save(&folder, &timeline)?;
+    let clip = folder.display();
+    if stopped.load(Ordering::Relaxed) {
+        bail!("stopped, {clip} has what was recorded until then");
+    }
+    if !finished && timeline.ended_early.is_none() {
+        bail!(
+            "the command was not done after {} seconds and was stopped. Allow more with --seconds. See {clip}",
+            args.seconds
+        );
+    }
+    if finished && !status.success() {
+        bail!("the command failed with {status}, so nothing was checked. See {clip}");
+    }
+    Ok((folder, timeline))
 }
 
 fn cpu_seconds() -> f64 {
@@ -290,6 +509,10 @@ fn show(clip: &Path, json: bool) -> Result<()> {
         println!("{}", serde_json::to_string(&t)?);
         return Ok(());
     }
+    print(clip, &t)
+}
+
+fn print(clip: &Path, t: &Timeline) -> Result<()> {
     println!(
         "{:.1}s, {}x{}, {} frames, {} KB",
         t.seconds,
@@ -298,6 +521,9 @@ fn show(clip: &Path, json: bool) -> Result<()> {
         t.frames,
         t.video_bytes / 1000
     );
+    if let Some(why) = &t.ended_early {
+        println!("ended early: {why}");
+    }
     if t.animated > 0 {
         println!(
             "{} small flickers belong to an animation and are not listed",
@@ -330,6 +556,22 @@ fn show(clip: &Path, json: bool) -> Result<()> {
                 named(&f.on, &f.area)
             ),
         ));
+    }
+    for u in &t.unclear {
+        lines.push((
+            u.start,
+            format!(
+                "moved for {:.2}s, which can hide a flicker, {}",
+                u.end - u.start,
+                named(&u.on, &u.area)
+            ),
+        ));
+    }
+    if let Some(ran) = &t.command {
+        lines.push((ran.start, "the command started".into()));
+        if ran.end <= t.seconds {
+            lines.push((ran.end, "the command was done".into()));
+        }
     }
     for d in t.displays.iter().skip(1) {
         lines.push((
@@ -422,23 +664,75 @@ fn assert(args: &Assert) -> Result<ExitCode> {
     if !args.no_flicker && args.settles_within.is_none() {
         bail!("choose --no-flicker or --settles-within");
     }
-    let t = load(&args.clip)?;
-    let mut failures = vec![];
-    if args.no_flicker {
-        failures.extend(
-            t.flickers
-                .iter()
-                .map(|f| format!("flicker at {:.3}s for {:.0} ms", f.at, f.seconds * 1000.0)),
-        );
+    let verdict = Verdict::new(&load(&args.clip)?, args.no_flicker, args.settles_within);
+    verdict.print();
+    Ok(ExitCode::from(verdict.code()))
+}
+
+const PASSED: u8 = 0;
+const FAILED: u8 = 3;
+const UNCLEAR: u8 = 4;
+
+/// What a clip says about the tests, and what it can't say.
+struct Verdict {
+    failures: Vec<String>,
+    unclear: Vec<String>,
+}
+
+impl Verdict {
+    fn new(t: &Timeline, no_flicker: bool, settles_within: Option<f64>) -> Self {
+        let (mut failures, mut unclear) = (vec![], vec![]);
+        let on = |on: &Option<String>| on.as_ref().map_or(String::new(), |on| format!(", {on}"));
+        if no_flicker {
+            failures.extend(t.flickers.iter().map(|f| {
+                let ms = f.seconds * 1000.0;
+                format!("flicker at {:.3}s for {ms:.0} ms{}", f.at, on(&f.on))
+            }));
+            unclear.extend(t.unclear.iter().map(|u| {
+                format!(
+                    "can't tell from {:.3}s to {:.3}s: movement can hide a flicker{}",
+                    u.start,
+                    u.end,
+                    on(&u.on)
+                )
+            }));
+        }
+        if let Some(limit) = settles_within {
+            failures.extend(
+                t.activities
+                    .iter()
+                    .filter(|a| a.end - a.start > limit)
+                    .map(|a| format!("changes from {:.3}s took {:.2}s", a.start, a.end - a.start)),
+            );
+        }
+        if let Some(why) = &t.ended_early {
+            unclear.push(format!("can't tell from {:.3}s: {why}", t.seconds));
+        } else if let Some(ran) = &t.command
+            && t.activities.iter().all(|a| a.end < ran.start)
+        {
+            unclear.push("can't tell: the command changed nothing that can be seen".into());
+        }
+        Self { failures, unclear }
     }
-    if let Some(limit) = args.settles_within {
-        failures.extend(
-            t.activities
-                .iter()
-                .filter(|a| a.end - a.start > limit)
-                .map(|a| format!("changes from {:.3}s took {:.2}s", a.start, a.end - a.start)),
-        );
+
+    fn code(&self) -> u8 {
+        match (self.failures.is_empty(), self.unclear.is_empty()) {
+            (false, _) => FAILED,
+            (true, false) => UNCLEAR,
+            (true, true) => PASSED,
+        }
     }
-    failures.iter().for_each(|f| println!("{f}"));
-    Ok(ExitCode::from(if failures.is_empty() { 0 } else { 3 }))
+
+    fn word(&self) -> &'static str {
+        match self.code() {
+            FAILED => "failed",
+            UNCLEAR => "unclear",
+            _ => "passed",
+        }
+    }
+
+    fn print(&self) {
+        let lines = self.failures.iter().chain(&self.unclear);
+        lines.for_each(|line| println!("{line}"));
+    }
 }

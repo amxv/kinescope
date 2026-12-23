@@ -15,25 +15,27 @@ compatibility: Needs the kine command on macOS 15 or later with Apple silicon, o
 - Add `--microphone` or `--system-audio` only if the user asked for sound.
 - Look at pictures only as far as the task needs, and delete clips that nobody needs any more. kine never does.
 
+## Check a web page
+
+The browser can be hidden, no screen permission is needed, and kine names the elements. With agent-browser, this one command records, clicks, waits until the page is quiet and gives the verdict:
+
+```bash
+kine check clip --browser "$(agent-browser get cdp-url)" -- agent-browser click @e3
+```
+
+It prints what changed and when, then what is wrong. Status 0 means no flicker, 3 a flicker, 4 that kine can't tell, 1 that the command failed. Add `--repeat 5` for what happens only sometimes, and `--settles-within 0.4` for slow transitions. The command can be anything, also `sh -c '…'` for several steps.
+
+Use the same `--session` in every agent-browser command. `--browser` also takes a port or a `ws://` address. If several pages are visible, add `--page` with a part of the address.
+
 ## Record what you trigger
 
-Never guess a delay. Start kine, wait for `ready`, then act:
+`kine check -- COMMAND` does the same for a display. If you need more than one command can do, never guess a delay. Start kine, wait for `ready`, then act:
 
 ```bash
 kine record clip --events --until-still 1 --seconds 20 | while read -r event; do
   case "$event" in *'"ready"'*) ./trigger & ;; esac
 done
 ```
-
-**For a web page, record the page.** The browser can be hidden, no screen permission is needed, and kine names the elements. With agent-browser:
-
-```bash
-kine record clip --browser "$(agent-browser get cdp-url)" --events --until-still 1 --seconds 20 | while read -r event; do
-  case "$event" in *'"ready"'*) agent-browser click @e3 & ;; esac
-done
-```
-
-Use the same `--session` in every agent-browser command. `--browser` also takes a port or a `ws://` address. If several pages are visible, add `--page` with a part of the address.
 
 `--until-still 1` stops once nothing has changed for a second. Something that always moves, such as a spinner, never gets there, so also give `--seconds`.
 
@@ -44,13 +46,13 @@ On a machine without a display, start one: `xvfb-run -s "-screen 0 1280x800x24" 
 ```bash
 kine show clip                       # one timeline of changes, flickers and stills
 kine page clip                       # a recorded page as text: roles, names, places (--at SECONDS)
-kine assert clip --no-flicker        # exit status 0 if true, 3 if false
+kine assert clip --no-flicker        # exit status 0 if true, 3 if false, 4 if it can't tell
 kine assert clip --settles-within 0.4
 kine sheet clip overview.png         # all stills on one picture
 kine frame clip --at 4.08 a.png      # one moment, full size
 ```
 
-- Status 1 means that kine could not tell. Never report it as a passed or failed test.
+- Status 4 means that kine can't tell, and the output says when and why. Status 1 is an error. Never report either as a passed or failed test. If movement could have hidden a flicker, stop that movement, for example with `prefers-reduced-motion`, and check again.
 - For a flicker, take frames just before, during and after it. Its place is given in pixels, and on a page also as an element such as `menu "Options" (ul.menu)`. That says where it flickered, not which code did it.
 - What flickers in one place at even intervals is usually meant to blink, such as a caret.
 - `started_at` in `timeline.json` is Unix time. Add a moment's seconds to find it in logs.

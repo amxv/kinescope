@@ -208,7 +208,6 @@ impl Screen {
         let gap = Duration::from_secs_f64(1.0 / limits.max_fps.unwrap_or(MAX_FPS));
         let settle = Duration::from_secs_f64(SETTLE_SECONDS);
         let end = limits.seconds.map(|s| start + Duration::from_secs_f64(s));
-        let quiet = limits.until_still.map(Duration::from_secs_f64);
         let mut last_grab: Option<Instant> = None;
         let mut last_change = start;
         let mut unsettled = false;
@@ -219,7 +218,9 @@ impl Screen {
                 dirty = true;
             }
             let now = Instant::now();
-            if end.is_some_and(|e| now >= e) || quiet.is_some_and(|q| now >= last_change + q) {
+            if end.is_some_and(|e| now >= e)
+                || limits.quiet_by(last_change).is_some_and(|q| now >= q)
+            {
                 break;
             }
             let due = last_grab.map_or(now, |t| t + gap);
@@ -266,7 +267,7 @@ impl Screen {
             }
             let wake = [
                 end,
-                quiet.map(|q| last_change + q),
+                limits.quiet_by(last_change),
                 dirty.then_some(due),
                 unsettled.then_some(last_change + settle),
             ]

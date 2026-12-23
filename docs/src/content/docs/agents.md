@@ -36,20 +36,27 @@ done
 - **`--seconds 20`** is the limit. A spinner or a video never becomes still.
 - **`./open-the-menu`** stands for whatever makes it happen: a click through your browser automation, a key press, a request.
 
-Then ask:
+For a page or a display, `kine check` does all of this in one command, and tests it too:
+
+```sh
+kine check --browser "$(agent-browser get cdp-url)" -- agent-browser click "#options"
+```
+
+After `kine record`, ask:
 
 ```sh
 kine show clip
 kine assert clip --no-flicker
 ```
 
-## Three answers
+## What the exit status says
 
 | Status | Meaning |
 |---|---|
 | 0 | True. There was no flicker, or everything settled in time. |
 | 3 | False. kine prints when it happened and for how long. |
-| 1 | kine could not tell, for example because the clip is missing. This is never a pass or a fail. |
+| 4 | kine can't tell, for example because everything moved. It prints when and why. This is never a pass or a fail. |
+| 1 | Something went wrong, for example the clip is missing. This is no answer either. |
 | 2 | The command was not written correctly. |
 
 ## Record a web page
@@ -57,7 +64,7 @@ kine assert clip --no-flicker
 If your agent drives a browser, let kine record that page directly. The browser stays hidden, and kine names the element that changed or flickered:
 
 ```sh
-kine record clip --browser "$(agent-browser get cdp-url)" --until-still 1 --seconds 20
+kine check --browser "$(agent-browser get cdp-url)" -- agent-browser click "#options"
 ```
 
 [Record a page](/docs/browsers) shows the whole way.
@@ -74,7 +81,7 @@ Keep in mind that kine records the whole display. A second window, a notificatio
 
 ## Say how you know
 
-A clip shows what happened while it was recorded, and nothing more. "I opened the menu three times and kine found no flicker" is a result. "The flicker is fixed" is a conclusion, and one recording rarely proves it.
+A clip shows what happened while it was recorded, and nothing more. "I opened the menu three times and kine found no flicker" is a result, and `--repeat 3` gives it to you. "The flicker is fixed" is a conclusion, and one recording rarely proves it.
 
 ## On someone's own computer
 

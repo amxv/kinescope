@@ -35,13 +35,16 @@ Times are seconds from the start of the video. Places are pixels of the video, f
 | `activities` | Stretches in which the screen kept changing, separated by 0.3 quiet seconds: `start`, `end`, `frames` and `area` |
 | `flickers` | What changed and returned to what it was within 150 ms: `at`, `seconds` and `area` |
 | `animated` | Small flickers left out because they belong to a constant animation |
+| `unclear` | Stretches in which a tenth of the screen or more moved for at least half a second, so that a flicker there can go unseen: `start`, `end` and `area`. Left out if there were none. |
+| `ended_early` | Why the recording ended before it should have, for example because the page was closed. Left out if it didn't. |
+| `command` | `start` and `end` of the command that `kine check` ran |
 | `stills` | `at` and `path` inside the clip |
 | `clicks` | On a page, and on a Mac if permitted: `at`, `x`, `y` and `right` |
 | `visits` | On a page: `at` and `url` of every address it went to |
 
 An `area` is `x`, `y`, `w` and `h`. Areas are rounded out to tiles of 16 by 16 pixels.
 
-On a page, activities, flickers and clicks can have `on`, the element: `menu "Options" (ul.menu)`, or `inside main (main#app)` for a smaller part of one. It is made to be read, so don't take it apart.
+On a page, activities, flickers, unclear stretches and clicks can have `on`, the element: `menu "Options" (ul.menu)`, or `inside main (main#app)` for a smaller part of one. It is made to be read, so don't take it apart.
 
 ## page.json
 

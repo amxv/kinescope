@@ -19,7 +19,7 @@ For Macs with Apple silicon (macOS 15 or later) and Linux with X11 on x86-64. `k
 ```sh
 kine record clip --until-still 1     # stops once the screen has settled
 kine show clip                       # what happened, on one timeline
-kine assert clip --no-flicker        # exit status 0 if true, 3 if false
+kine assert clip --no-flicker        # exit status 0 if true, 3 if false, 4 if it can't tell
 ```
 
 ```text

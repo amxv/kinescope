@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 (2026-12-23)
+
+- Recording a page on a Mac no longer fails now and then with "the video could not be finished", which lost the clip.
+- A picture that the browser delivers late is skipped. Before, it could look like a flicker of one frame that never happened.
+
 ## 0.2.0 (2026-12-23)
 
 - **Record a web page in a hidden browser.** `kine record --browser` takes the debugging address of a Chromium browser, such as the one from `agent-browser get cdp-url`. It needs no display and no permission, and only the page is in the clip.

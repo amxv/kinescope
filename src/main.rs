@@ -133,6 +133,7 @@ fn record(args: Record) -> Result<()> {
             return Err(error);
         }
     };
+    let found = recorded.analyzer.finish();
     let timeline = Timeline {
         version: 1,
         started_at: recorded.started_at,
@@ -145,8 +146,8 @@ fn record(args: Record) -> Result<()> {
         video_bytes: std::fs::metadata(folder.join("video.mp4"))?.len(),
         audio: options.audio,
         cpu_seconds: cpu_seconds(),
-        activities: recorded.analyzer.activities,
-        flickers: recorded.analyzer.flickers,
+        activities: found.activities,
+        flickers: found.flickers,
         stills: recorded.stills,
         clicks: recorded.clicks,
     };

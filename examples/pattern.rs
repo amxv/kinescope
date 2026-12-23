@@ -1,5 +1,5 @@
 //! Draws known events on $DISPLAY and prints them, as the truth to test kine against.
-//! pattern flash COUNT MS | move SECONDS STEP | caret SECONDS | full SECONDS
+//! pattern flash COUNT MS | busy COUNT MS | scroll SECONDS STEP | move SECONDS STEP | caret SECONDS | full SECONDS
 #![cfg(not(target_os = "macos"))]
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use x11rb::connection::Connection;
@@ -38,6 +38,55 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{at:.4} {:.1} {x} {y}", (unix() - at) * 1000.0);
             std::thread::sleep(Duration::from_millis(400));
         },
+        // Flashes that touch a column in which new text appears all the time.
+        Some("busy") => {
+            let ms = number(2, 50.0);
+            let (mut left, mut n) = (number(1, 20.0) as i32, 0u32);
+            let mut flash: Option<(f64, Instant)> = None;
+            let mut next = Instant::now() + Duration::from_millis(300);
+            while left > 0 {
+                n += 1;
+                let (row, word) = (n / 12 % 40, n % 12);
+                fill(0x202830, 90, (row * 20) as i16 + 4, if word == 0 { 400 } else { 0 }.max(1), 12)?;
+                fill(0x808080 + n * 77 % 0x7f7f7f, 90 + (word * 33) as i16, (row * 20) as i16 + 4, 5 + (n * 7 % 26) as u16, 12)?;
+                match flash {
+                    None if Instant::now() >= next => {
+                        flash = Some((unix(), Instant::now()));
+                        fill(0xffffff, 490, (row * 20 % 600) as i16, 90, 30)?;
+                    }
+                    Some((at, since)) if since.elapsed().as_secs_f64() * 1000.0 >= ms => {
+                        fill(0x202830, 490, 0, 90, h)?;
+                        println!("{at:.4} {:.1} 500 -1", (unix() - at) * 1000.0);
+                        (flash, left, next) = (None, left - 1, Instant::now() + Duration::from_millis(400));
+                    }
+                    _ => {}
+                }
+                std::thread::sleep(frame);
+            }
+        }
+        // Text-like lines with blank ones between them, moving up.
+        Some("scroll") => {
+            let (start, step) = (Instant::now(), number(2, 7.0) as i32);
+            let back = conn.generate_id()?;
+            conn.create_pixmap(screen.root_depth, back, win, w, h)?;
+            let mut offset = 0;
+            while start.elapsed().as_secs_f64() < number(1, 5.0) {
+                offset += step;
+                conn.change_gc(gc, &ChangeGCAux::new().foreground(0x202830))?;
+                conn.poly_fill_rectangle(back, gc, &[Rectangle { x: 0, y: 0, width: w, height: h }])?;
+                conn.change_gc(gc, &ChangeGCAux::new().foreground(0xd0d0d0))?;
+                let words: Vec<Rectangle> = (offset / 22..offset / 22 + i32::from(h) / 22 + 2).filter(|l| l % 4 != 0).flat_map(|line| {
+                    (0..14).map(move |i| Rectangle {
+                        x: (60 + i * 60 + (line * 13 + i * 7) % 20) as i16, y: (line * 22 - offset) as i16,
+                        width: (12 + (line * 31 + i * 17) % 38) as u16, height: 11,
+                    })
+                }).collect();
+                conn.poly_fill_rectangle(back, gc, &words)?;
+                conn.copy_area(back, win, gc, 0, 0, 0, 0, w, h)?;
+                conn.sync()?;
+                std::thread::sleep(frame);
+            }
+        }
         Some("move") => {
             let (start, step) = (Instant::now(), number(2, 6.0) as i32);
             // Drawn off screen and copied at once, as toolkits and browsers do.
@@ -79,7 +128,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::thread::sleep(frame.saturating_sub(begin.elapsed()));
             }
         }
-        _ => return Err("pattern flash|move|caret|full".into()),
+        _ => return Err("pattern flash|busy|scroll|move|caret|full".into()),
     }
     Ok(())
 }

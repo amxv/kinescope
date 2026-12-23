@@ -4,7 +4,10 @@ use std::collections::VecDeque;
 
 pub const TILE: usize = 16;
 /// Something that appears and is gone again within this time is a flicker.
-const FLICKER_SECONDS: f64 = 0.12;
+const FLICKER_SECONDS: f64 = 0.15;
+/// How many past states of a tile are remembered. More than a tile can have within
+/// `FLICKER_SECONDS` at 120 frames per second, or the start of an event is forgotten.
+const PAST: usize = 20;
 /// Quiet this long separates two activities.
 pub const SETTLE_SECONDS: f64 = 0.3;
 
@@ -49,25 +52,30 @@ pub struct Change {
     pub after: u64,
 }
 
-/// A connected group of tiles that left a state at `at`.
-struct Departure {
-    at: f64,
-    tiles: Vec<(usize, u64)>,
-    area: Rect,
-    /// The other groups of the same frame.
-    beside: Vec<Group>,
-}
-
+/// A state that a tile left.
 #[derive(Clone, Copy)]
-struct Group {
-    tiles: usize,
-    area: Rect,
+struct Left {
+    hash: u64,
+    at: f64,
+    frame: u32,
 }
 
-impl Group {
-    fn like(&self, tiles: usize) -> bool {
-        self.tiles * 2 >= tiles && self.tiles <= tiles * 2
-    }
+/// How a tile that changed relates to its own past.
+#[derive(Clone, Copy, PartialEq)]
+enum Return {
+    /// It shows something new.
+    New,
+    /// It is back to what it left at this time, in this frame.
+    Quick(f64, u32),
+    /// It is back to what it left longer ago.
+    Late,
+}
+
+/// A flicker unless its neighbours in time show that something moved.
+struct Candidate {
+    flicker: Flicker,
+    end: f64,
+    tiles: usize,
 }
 
 pub struct Analyzer {
@@ -75,18 +83,26 @@ pub struct Analyzer {
     width: usize,
     height: usize,
     current: Vec<u64>,
-    group: Vec<bool>,
-    recent: VecDeque<Departure>,
+    past: Vec<VecDeque<Left>>,
+    frame: u32,
+    /// The tiles of the newest frame. Empty between frames.
+    changed: Vec<Option<Return>>,
+    candidates: Vec<Candidate>,
+    activities: Vec<Activity>,
+}
+
+/// What happened in a recording.
+pub struct Findings {
     pub activities: Vec<Activity>,
     pub flickers: Vec<Flicker>,
 }
 
 impl Analyzer {
     pub fn new(width: usize, height: usize, current: Vec<u64>) -> Self {
-        let group = vec![false; current.len()];
+        let tiles = current.len();
         Self {
-            columns: width.div_ceil(TILE), width, height, current, group,
-            recent: VecDeque::new(), activities: vec![], flickers: vec![],
+            columns: width.div_ceil(TILE), width, height, current, past: vec![VecDeque::new(); tiles], frame: 0,
+            changed: vec![None; tiles], candidates: vec![], activities: vec![],
         }
     }
 
@@ -105,9 +121,6 @@ impl Analyzer {
 
     pub fn push(&mut self, at: f64, changes: &[Change]) {
         let Some(area) = self.bounds(changes.iter().map(|c| c.tile)) else { return };
-        for c in changes {
-            self.current[c.tile] = c.after;
-        }
         match self.activities.last_mut() {
             Some(a) if at - a.end <= SETTLE_SECONDS => {
                 a.end = at;
@@ -116,87 +129,124 @@ impl Analyzer {
             }
             _ => self.activities.push(Activity { start: at, end: at, frames: 1, area }),
         }
-        let groups = self.groups(changes);
-        let shapes: Vec<Group> = groups.iter()
-            .map(|g| Group { tiles: g.len(), area: self.bounds(g.iter().map(|t| t.0)).unwrap() }).collect();
-        self.find_flickers(at, changes, &shapes);
-        for (i, tiles) in groups.into_iter().enumerate() {
-            let mut beside = shapes.clone();
-            let area = beside.swap_remove(i).area;
-            self.recent.push_back(Departure { at, tiles, area, beside });
+        self.frame += 1;
+        for c in changes {
+            self.current[c.tile] = c.after;
+            let past = &mut self.past[c.tile];
+            self.changed[c.tile] = Some(match past.iter().find(|l| l.hash == c.after && at - l.at <= FLICKER_SECONDS) {
+                Some(l) => Return::Quick(l.at, l.frame),
+                None if past.iter().any(|l| l.hash == c.after) => Return::Late,
+                None => Return::New,
+            });
+            if past.len() == PAST {
+                past.pop_front();
+            }
+            past.push_back(Left { hash: c.before, at, frame: self.frame });
+        }
+        let mut seen = std::collections::HashSet::new();
+        for c in changes {
+            if matches!(self.changed[c.tile], Some(Return::Quick(..))) && !seen.contains(&c.tile) {
+                let group = self.group(c.tile);
+                seen.extend(group.iter().copied());
+                self.judge(at, &group);
+            }
+        }
+        for c in changes {
+            self.changed[c.tile] = None;
         }
     }
 
-    /// A flash changes a region and then puts all of it back. Something that moves
-    /// also restores tiles behind it, but either not all of them at once, or, when it
-    /// jumps further than its own size, something like it shows up elsewhere each time.
-    fn find_flickers(&mut self, at: f64, changes: &[Change], shapes: &[Group]) {
-        while self.recent.front().is_some_and(|d| at - d.at > FLICKER_SECONDS) {
-            self.recent.pop_front();
-        }
-        for c in changes {
-            self.group[c.tile] = true;
-        }
-        let mut found: Vec<Flicker> = vec![];
-        let mut kept = VecDeque::with_capacity(self.recent.len());
-        while let Some(d) = self.recent.pop_front() {
-            let back = d.tiles.iter().filter(|(t, before)| self.current[*t] == *before).count();
-            // Behind something that moves, tiles come back one after another.
-            let now = d.tiles.iter().filter(|(t, _)| self.group[*t]).count();
-            if now * 10 < d.tiles.len() * 8 || back * 10 < d.tiles.len() * 9 {
-                kept.push_back(d);
-                continue;
-            }
-            let area = d.area;
-            let elsewhere = |g: &&Group| g.like(d.tiles.len()) && !g.area.overlaps(area);
-            // The edge of something that moved and was then removed as a whole.
-            let removed = !shapes.iter().any(|g| g.area.overlaps(area) && g.tiles <= d.tiles.len() * 3);
-            let moved = removed || d.beside.iter().filter(elsewhere)
-                .any(|from| shapes.iter().filter(elsewhere).any(|to| !to.area.overlaps(from.area)));
-            if moved {
-                continue;
-            }
-            // Steps of one fade out and back belong to the flash that began first.
-            let inside = |f: &Flicker| f.area.union(area) == f.area;
-            if !found.iter().any(inside) {
-                found.push(Flicker { at: d.at, seconds: at - d.at, area });
-            }
-        }
-        self.recent = kept;
-        for c in changes {
-            self.group[c.tile] = false;
-        }
-        self.flickers.extend(found);
+    fn neighbours(&self, tile: usize) -> impl Iterator<Item = usize> + use<> {
+        let (columns, rows) = (self.columns, self.current.len() / self.columns);
+        let (col, row) = (tile % columns, tile / columns);
+        (row.saturating_sub(1)..(row + 2).min(rows))
+            .flat_map(move |r| (col.saturating_sub(1)..(col + 2).min(columns)).map(move |c| r * columns + c))
+            .filter(move |&n| n != tile)
     }
 
-    fn groups(&mut self, changes: &[Change]) -> Vec<Vec<(usize, u64)>> {
-        for c in changes {
-            self.group[c.tile] = true;
-        }
-        let before: std::collections::HashMap<usize, u64> = changes.iter().map(|c| (c.tile, c.before)).collect();
-        let mut out = vec![];
-        for c in changes {
-            if !std::mem::take(&mut self.group[c.tile]) {
-                continue;
-            }
-            let mut tiles = vec![];
-            let mut open = vec![c.tile];
-            while let Some(t) = open.pop() {
-                tiles.push((t, before[&t]));
-                let (col, row) = (t % self.columns, t / self.columns);
-                for r in row.saturating_sub(1)..=row + 1 {
-                    for q in col.saturating_sub(1)..=(col + 1).min(self.columns - 1) {
-                        let n = r * self.columns + q;
-                        if self.group.get(n) == Some(&true) {
-                            self.group[n] = false;
-                            open.push(n);
-                        }
-                    }
+    /// The tiles around this one that all came back quickly.
+    fn group(&self, tile: usize) -> Vec<usize> {
+        let mut found = std::collections::HashSet::from([tile]);
+        let mut open = vec![tile];
+        while let Some(t) = open.pop() {
+            for n in self.neighbours(t) {
+                if matches!(self.changed[n], Some(Return::Quick(..))) && found.insert(n) {
+                    open.push(n);
                 }
             }
-            out.push(tiles);
         }
-        out
+        found.into_iter().collect()
+    }
+
+    /// The tiles of a wider area, without those inside.
+    fn vicinity(&self, area: Rect, inside: &std::collections::HashSet<usize>) -> Vec<usize> {
+        let (columns, rows) = (self.columns, self.current.len() / self.columns);
+        let (x0, x1) = (area.x / TILE, (area.x + area.w).div_ceil(TILE));
+        let (y0, y1) = (area.y / TILE, (area.y + area.h).div_ceil(TILE));
+        (y0.saturating_sub(4)..(y1 + 4).min(rows))
+            .flat_map(|r| (x0.saturating_sub(4)..(x1 + 4).min(columns)).map(move |c| r * columns + c))
+            .filter(|t| !inside.contains(t)).collect()
+    }
+
+    /// Decides whether tiles that came back together flashed.
+    fn judge(&mut self, at: f64, group: &[usize]) {
+        let left = group.iter().filter_map(|&t| match self.changed[t] {
+            Some(Return::Quick(at, frame)) => Some((frame, at)),
+            _ => None,
+        });
+        let (mut first, mut last) = ((u32::MAX, 0.0), 0);
+        for l in left {
+            last = last.max(l.0);
+            if l.0 < first.0 {
+                first = l;
+            }
+        }
+        // Something moved in tile by tile and is now gone.
+        if last - first.0 > 1 {
+            return;
+        }
+        let inside: std::collections::HashSet<usize> = group.iter().copied().collect();
+        let around: std::collections::HashSet<usize> =
+            group.iter().flat_map(|&t| self.neighbours(t)).filter(|n| !inside.contains(n)).collect();
+        // The edge of something larger that is gone as a whole.
+        if around.iter().filter(|&&t| self.changed[t] == Some(Return::Late)).count() * 2 > group.len() {
+            return;
+        }
+        // Where things scroll, tiles return to blank all the time, and much around them changes too.
+        let area = self.bounds(group.iter().copied()).unwrap();
+        let vicinity = self.vicinity(area, &inside);
+        let moving = |frames: std::ops::RangeInclusive<u32>| {
+            let changed = vicinity.iter().filter(|&&t| self.past[t].iter().any(|l| frames.contains(&l.frame))).count();
+            changed * 5 > vicinity.len()
+        };
+        if moving(first.0..=last) && moving(self.frame..=self.frame) {
+            return;
+        }
+        self.candidates.push(Candidate {
+            flicker: Flicker { at: first.1, seconds: at - first.1, area },
+            end: at,
+            tiles: group.len(),
+        });
+    }
+
+    /// Something that jumps along flashes at every place it visits. Three or more such places are a path.
+    pub fn finish(self) -> Findings {
+        let near = |a: &Candidate, b: &Candidate| {
+            let reach = 3 * a.flicker.area.w.max(a.flicker.area.h).max(b.flicker.area.w).max(b.flicker.area.h) + TILE;
+            let r = a.flicker.area;
+            let wide = Rect { x: r.x.saturating_sub(reach), y: r.y.saturating_sub(reach), w: r.w + 2 * reach, h: r.h + 2 * reach };
+            wide.overlaps(b.flicker.area)
+        };
+        let list = &self.candidates;
+        let mut flickers: Vec<Flicker> = list.iter().enumerate().filter(|(i, c)| {
+            let from = list.partition_point(|o| o.end < c.end - 0.1);
+            let path = list[from..].iter().take_while(|o| o.end <= c.end + 0.1).enumerate()
+                .filter(|(j, o)| from + j != *i && o.end != c.end && o.flicker.area != c.flicker.area
+                    && o.tiles <= c.tiles * 3 && c.tiles <= o.tiles * 3 && near(c, o));
+            path.count() < 2
+        }).map(|(_, c)| c.flicker.clone()).collect();
+        flickers.sort_by(|a, b| a.at.total_cmp(&b.at));
+        Findings { activities: self.activities, flickers }
     }
 }
 
@@ -205,14 +255,14 @@ mod tests {
     use super::*;
 
     /// A 10 by 10 tile screen, painted with (tile, value) lists at given times.
-    fn play(frames: &[(f64, &[(usize, u64)])]) -> Analyzer {
+    fn play(frames: &[(f64, &[(usize, u64)])]) -> Findings {
         let mut a = Analyzer::new(160, 160, vec![0; 100]);
         for (at, paint) in frames {
             let changes: Vec<Change> = paint.iter().filter(|(t, v)| a.hash(*t) != *v)
                 .map(|&(tile, after)| Change { tile, before: a.hash(tile), after }).collect();
             a.push(*at, &changes);
         }
-        a
+        a.finish()
     }
 
     #[test]
@@ -248,6 +298,29 @@ mod tests {
     }
 
     #[test]
+    fn a_flash_that_touches_other_activity_is_found() {
+        let a = play(&[(1.0, &[(55, 9), (56, 9), (57, 1)]), (1.016, &[(57, 2), (47, 1)]), (1.05, &[(55, 0), (56, 0), (57, 3)])]);
+        assert_eq!(a.flickers.len(), 1);
+        assert_eq!(a.flickers[0].area, Rect { x: 80, y: 80, w: 32, h: 16 });
+    }
+
+    #[test]
+    fn scrolling_past_blank_lines_is_not_a_flicker() {
+        let mut a = Analyzer::new(160, 160, vec![0; 100]);
+        for step in 0..12u64 {
+            let changes: Vec<Change> = (0..100).map(|tile| {
+                let line = tile as u64 / 10 + step;
+                // Every third line is blank, the others are all different.
+                let after = if line.is_multiple_of(3) { 0 } else { line * 100 + tile as u64 % 10 + 1 };
+                Change { tile, before: a.hash(tile), after }
+            }).filter(|c| c.before != c.after).collect();
+            a.push(1.0 + step as f64 * 0.016, &changes);
+        }
+        let found = a.finish();
+        assert!(found.flickers.is_empty(), "{:?}", found.flickers);
+    }
+
+    #[test]
     fn a_shape_that_jumps_is_not_a_flicker() {
         let mut a = Analyzer::new(160, 160, vec![0; 100]);
         a.push(0.5, &[Change { tile: 0, before: 0, after: 9 }]);
@@ -255,7 +328,8 @@ mod tests {
             let at = 1.0 + i as f64 * 0.016;
             a.push(at, &[Change { tile: i * 2 - 2, before: 9, after: 0 }, Change { tile: i * 2, before: 0, after: 9 }]);
         }
-        assert!(a.flickers.is_empty(), "{:?}", a.flickers);
+        let found = a.finish();
+        assert!(found.flickers.is_empty(), "{:?}", found.flickers);
     }
 
     #[test]
@@ -266,6 +340,7 @@ mod tests {
             let at = 1.0 + i as f64 * 0.016;
             a.push(at, &[Change { tile: i - 1, before: 9, after: 0 }, Change { tile: i, before: 0, after: 9 }]);
         }
-        assert!(a.flickers.is_empty(), "{:?}", a.flickers);
+        let found = a.finish();
+        assert!(found.flickers.is_empty(), "{:?}", found.flickers);
     }
 }

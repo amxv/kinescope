@@ -1,22 +1,22 @@
-# omnioculars
+# kinescope
 
 Record a screen so an agent can check its own work: what changed, when, where, and whether anything flickered.
 
 This is a prototype. It records X11 displays on Linux, including virtual ones.
 
 ```sh
-omni record clip --seconds 10          # video.mp4, timeline.json and a still each time the screen settles
-omni record clip --until-still 2       # stop once nothing has changed for 2 seconds
-omni record clip --events              # print `ready` before and `complete` after, stop with Ctrl-C
-omni show clip                         # what happened, on one timeline
-omni frame clip --at 4.08 flash.png    # one moment as a picture
-omni assert clip --no-flicker          # exit status 0 if true, 3 if false
-omni assert clip --settles-within 0.4
+kine record clip --seconds 10          # video.mp4, timeline.json and a still each time the screen settles
+kine record clip --until-still 2       # stop once nothing has changed for 2 seconds
+kine record clip --events              # print `ready` before and `complete` after, stop with Ctrl-C
+kine show clip                         # what happened, on one timeline
+kine frame clip --at 4.08 flash.png    # one moment as a picture
+kine assert clip --no-flicker          # exit status 0 if true, 3 if false
+kine assert clip --settles-within 0.4
 ```
 
 ## How it works
 
-omni sleeps until the X server reports damage, copies only the damaged area, compares it in tiles of 16 by 16 pixels and encodes a frame only if something really changed. A screen that stands still costs nothing, and frame times are the real ones.
+kine sleeps until the X server reports damage, copies only the damaged area, compares it in tiles of 16 by 16 pixels and encodes a frame only if something really changed. A screen that stands still costs nothing, and frame times are the real ones.
 
 A flicker is a connected region that changes and returns to exactly what it was, all at once, within 120 ms.
 
@@ -26,7 +26,7 @@ A flicker is a connected region that changes and returns to exactly what it was,
 
 1280 by 800 on an Intel Skylake-U laptop with 4 threads, no GPU, 10 seconds each. CPU is percent of one core.
 
-| Screen | omni | ffmpeg 60 fps, ultrafast | ffmpeg 30 fps, ultrafast |
+| Screen | kine | ffmpeg 60 fps, ultrafast | ffmpeg 30 fps, ultrafast |
 |---|---|---|---|
 | Idle | 0.3 | 63.8 | 31.7 |
 | Blinking caret | 1.5 | 63.9 | 31.8 |
@@ -45,7 +45,7 @@ Repeat both under Xvfb with `bench/accuracy.py` and `bench/compare.py` (which ne
 - Full-screen motion costs more than ffmpeg. The time goes into software encoding.
 - The pointer is not drawn.
 - No macOS, Wayland, audio, single windows or zooms yet.
-- If omni is killed with SIGKILL, the video is not finished and cannot be read.
+- If kine is killed with SIGKILL, the video is not finished and cannot be read.
 
 ## Build
 

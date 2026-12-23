@@ -1,4 +1,4 @@
-//! Draws known events on $DISPLAY and prints them, as the truth to test omni against.
+//! Draws known events on $DISPLAY and prints them, as the truth to test kine against.
 //! pattern flash COUNT MS | move SECONDS STEP | caret SECONDS | full SECONDS
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use x11rb::connection::Connection;

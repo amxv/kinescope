@@ -1,8 +1,8 @@
-"""Records the same screen with omni and with ffmpeg, one after the other.
+"""Records the same screen with kine and with ffmpeg, one after the other.
 CPU is processor time of the recorder plus what it adds to the X server, in percent of one core."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 root = pathlib.Path(__file__).parent.parent
-omni, pattern = root / "target/release/omni", root / "target/release/examples/pattern"
+kine, pattern = root / "target/release/kine", root / "target/release/examples/pattern"
 ffmpeg = os.environ["FFMPEG"]
 seconds = float(os.environ.get("SECONDS_EACH", 15))
 tick = os.sysconf("SC_CLK_TCK")
@@ -22,11 +22,11 @@ def rss(pid):
 def ff(fps, preset): 
     return lambda out: [ffmpeg, "-nostdin", "-loglevel", "error", "-f", "x11grab", "-draw_mouse", "0", "-framerate", str(fps), "-i", display,
         "-t", str(seconds), "-c:v", "libx264", "-preset", preset, "-pix_fmt", "yuv420p", f"{out}.mp4"]
-tools = {"nothing": None, "omni": lambda out: [omni, "record", out, "--seconds", str(seconds)], "ffmpeg 60fps ultrafast": ff(60, "ultrafast"),
+tools = {"nothing": None, "kine": lambda out: [kine, "record", out, "--seconds", str(seconds)], "ffmpeg 60fps ultrafast": ff(60, "ultrafast"),
     "ffmpeg 30fps ultrafast": ff(30, "ultrafast"), "ffmpeg 30fps veryfast": ff(30, "veryfast")}
 scenes = {"idle": None, "caret": ["caret"], "small move": ["move"], "full motion": ["full"]}
 if len(sys.argv) > 1: scenes = {k: v for k, v in scenes.items() if k in sys.argv[1:]}
-folder = pathlib.Path(tempfile.mkdtemp(prefix="omni-compare-"))
+folder = pathlib.Path(tempfile.mkdtemp(prefix="kine-compare-"))
 print(f"{'scene':<12} {'recorder':<24} {'cpu %':>7} {'X +%':>6} {'MB':>5} {'KB':>7} {'frames':>7}")
 for scene, args in scenes.items():
     base = 0
@@ -48,7 +48,7 @@ for scene, args in scenes.items():
         else:
             used = cpu(rec.pid) / seconds * 100
             rec.wait()
-            video = out / "video.mp4" if name == "omni" else pathlib.Path(f"{out}.mp4")
+            video = out / "video.mp4" if name == "kine" else pathlib.Path(f"{out}.mp4")
             info = subprocess.run([ffmpeg, "-nostdin", "-i", video, "-f", "null", "-"], capture_output=True, text=True).stderr
             frames = info.split("frame=")[-1].split()[0]
             print(f"{scene:<12} {name:<24} {used:7.1f} {x - base:6.1f} {memory:5.0f} {video.stat().st_size / 1000:7.0f} {frames:>7}", flush=True)

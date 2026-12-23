@@ -1,11 +1,11 @@
-"""Scores omni's flicker detection against flashes whose times are known."""
+"""Scores kine's flicker detection against flashes whose times are known."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
 root = pathlib.Path(__file__).parent.parent
-omni, pattern = root / "target/release/omni", root / "target/release/examples/pattern"
-folder = pathlib.Path(tempfile.mkdtemp(prefix="omni-accuracy-"))
+kine, pattern = root / "target/release/kine", root / "target/release/examples/pattern"
+folder = pathlib.Path(tempfile.mkdtemp(prefix="kine-accuracy-"))
 def clip(name, *args):
     out = folder / name
-    rec = subprocess.Popen([omni, "record", out, "--events"], stdout=subprocess.PIPE, text=True)
+    rec = subprocess.Popen([kine, "record", out, "--events"], stdout=subprocess.PIPE, text=True)
     assert '"ready"' in rec.stdout.readline()
     drawn = subprocess.run([pattern, *map(str, args)], check=True, capture_output=True, text=True).stdout
     rec.terminate(); rec.wait()

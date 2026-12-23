@@ -18,7 +18,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Record a screen so an agent can check what changed, when and where.
 #[derive(Parser)]
-#[command(name = "omni", version)]
+#[command(name = "kine", version)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -86,7 +86,7 @@ struct Timeline {
     frames: usize,
     merged_frames: usize,
     video_bytes: u64,
-    /// Processor time omni used.
+    /// Processor time kine used.
     cpu_seconds: f64,
     activities: Vec<Activity>,
     flickers: Vec<Flicker>,
@@ -97,7 +97,7 @@ fn main() -> ExitCode {
     match run(Cli::parse()) {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("omni: {error:#}");
+            eprintln!("kine: {error:#}");
             ExitCode::FAILURE
         }
     }
@@ -126,7 +126,7 @@ fn record(args: Record) -> Result<()> {
     }
     let screen = capture::Screen::open(args.display.as_deref())?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?;
-    let folder = args.output.unwrap_or_else(|| std::env::temp_dir().join(format!("omni-{}-{}", now.as_millis(), std::process::id())));
+    let folder = args.output.unwrap_or_else(|| std::env::temp_dir().join(format!("kine-{}-{}", now.as_millis(), std::process::id())));
     std::fs::create_dir(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
     let folder = folder.canonicalize()?;
     std::fs::create_dir(folder.join("stills"))?;

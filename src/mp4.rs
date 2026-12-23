@@ -82,7 +82,7 @@ impl Writer {
         tkhd.extend(words(&MATRIX));
         tkhd.extend(words(&[w << 16, h << 16]));
         let mdhd = words(&[0, 0, 0, TIMESCALE, duration, 0x55c4_0000]);
-        let hdlr = [words(&[0, 0]), b"vide".to_vec(), words(&[0, 0, 0]), b"omni\0".to_vec()].concat();
+        let hdlr = [words(&[0, 0]), b"vide".to_vec(), words(&[0, 0, 0]), b"kine\0".to_vec()].concat();
 
         let mut avcc = vec![1, self.sps[1], self.sps[2], self.sps[3], 0xff, 0xe1];
         avcc.extend((self.sps.len() as u16).to_be_bytes());
@@ -180,7 +180,7 @@ pub fn read(path: &Path) -> Result<Vec<Unit>> {
     let moov = u64::from_be_bytes(data.get(32..40).context("truncated MP4")?.try_into()?) as usize + 24;
     let find = |kind: &[u8; 4]| -> Result<usize> {
         let tail = data.get(moov..).context("the recording was not finished")?;
-        let at = tail.windows(4).position(|w| w == kind).context("not a clip made by omni")?;
+        let at = tail.windows(4).position(|w| w == kind).context("not a clip made by kine")?;
         Ok(moov + at + 4)
     };
     let avcc = find(b"avcC")? + 6;

@@ -52,7 +52,7 @@ impl Shm {
             let attached = conn.shm_attach(id, handle as u32, false)?.check();
             // The segment goes away with its last user, also after a crash.
             libc::shmctl(handle, libc::IPC_RMID, std::ptr::null_mut());
-            attached.context("the X server cannot share memory with omni")?;
+            attached.context("the X server cannot share memory with kine")?;
             Ok(Self { id, ptr: ptr.cast(), len })
         }
     }

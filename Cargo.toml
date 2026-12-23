@@ -1,7 +1,12 @@
 [package]
-name = "omni"
+name = "kinescope"
 version = "0.1.0"
 edition = "2024"
+description = "Record a screen so an agent can check what changed, when and where"
+
+[[bin]]
+name = "kine"
+path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0.105"

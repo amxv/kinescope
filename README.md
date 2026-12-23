@@ -106,7 +106,7 @@ Flashes at known times that kine found, and what it reported wrongly:
 
 On a Mac in use nobody knows how much really flickered, so what kine reported beside the test flashes was not scored.
 
-On an M1 MacBook Air, recording took 8 to 12 percent of one core on a mostly quiet 2880 by 1800 display, about 40 percent on a 1920 by 1080 display with a constant animation, and 50 MB of memory.
+On a Mac with Apple silicon, recording took 8 to 12 percent of one core on a mostly quiet 2880 by 1800 display, about 40 percent on a 1920 by 1080 display with a constant animation, and 50 MB of memory.
 
 ## Limits
 

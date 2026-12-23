@@ -55,6 +55,9 @@ const CLICKS: &str = "if (window === window.top) addEventListener('mousedown', e
   if (e.isTrusted) kineClick(JSON.stringify([Date.now() / 1000, e.clientX, e.clientY, e.button]))
 }, { capture: true, passive: true })";
 
+/// The least time between two frames. A Mac can't finish a video in which two share a moment.
+const NEXT: f64 = 0.001;
+
 /// How long the text of the last moment may take after the recording.
 const LAST_PAGE: Duration = Duration::from_secs(1);
 
@@ -275,6 +278,7 @@ pub fn record(
     let mut started = began;
     let mut last_change = began;
     let mut changed_at = 0.0;
+    let mut newest = 0.0;
     let mut unsettled = false;
     let mut stills = 0;
     let mut changes = vec![];
@@ -340,6 +344,7 @@ pub fn record(
             film.frame(0.0, &canvas, &[whole(width, height)])?;
             recording.scale = width as f64 / picture.points;
             recording.started_at = picture.at;
+            newest = picture.at;
             recording.state = Some((canvas, analyzer, film));
             recording.look(0.0)?;
             started = Instant::now();
@@ -350,11 +355,17 @@ pub fn record(
         if (picture.width, picture.height) != (canvas.width, canvas.height) {
             break Some("the page changed its size".into());
         }
+        // The browser compresses several pictures at once, so one can arrive after its successor. It
+        // shows what is already over, and would look like a flicker.
+        if picture.at < newest {
+            continue;
+        }
+        newest = picture.at;
         changes.clear();
         let all = whole(canvas.width, canvas.height);
         canvas.absorb(all, picture.source(), analyzer, &mut changes, |_, _| {});
         if !changes.is_empty() {
-            changed_at = (picture.at - recording.started_at).max(changed_at);
+            changed_at = (picture.at - recording.started_at).max(changed_at + NEXT);
             analyzer.push(changed_at, &changes);
             let tiles: Vec<Rect> = changes.iter().map(|c| analyzer.tile_rect(c.tile)).collect();
             film.frame(changed_at, canvas, &tiles)?;

@@ -110,6 +110,7 @@ Run `accuracy` and `bench/browser.py` before and after, and put both in your rep
 
 ## Traps
 
+- Pictures from a browser can arrive out of order. `Page.screencastFrame` has the time of each, go by that.
 - Never run `auto-update on` to test it: it registers a job with the system. `tests/update.rs` does it with a pretended network and scheduler.
 - `nasm` must be on the PATH for the Linux build. Without it openh264 builds without its fast code and says nothing.
 - A Mac test needs an app with permission to record. Test recordings hold whatever is on the user's screen: work with positions and times, don't open the pictures unless the user agrees, and delete them afterwards.

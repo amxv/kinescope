@@ -10,7 +10,7 @@ fmt:
 check:
     cargo fmt -- --check
     cargo clippy --locked --all-targets -- -D warnings
-    cargo clippy --locked --target aarch64-apple-darwin -- -D warnings
+    cargo clippy --locked --bins --tests --target aarch64-apple-darwin -- -D warnings
     cargo test --locked
     python3 scripts/licenses.py --check
 

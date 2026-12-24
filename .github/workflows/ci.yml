@@ -61,8 +61,9 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
 
+      # Not the examples: one draws on X11, which only Linux has.
       - name: Test
-        run: cargo test --locked
+        run: cargo test --locked --bins --tests
 
       # Runners have no permission to record, so this proves only that it builds and starts.
       - name: Build

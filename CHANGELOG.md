@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 (2026-12-24)
 
 - A pressed button is no longer reported as a flicker in a browser that is slow to draw either, as at the first click after it opened.
 

@@ -25,7 +25,7 @@ The script downloads the latest [release](https://github.com/amxv/kinescope/rele
 Choose another folder or a certain version:
 
 ```sh
-curl -fsSL https://kinescope.ashray.xyz/install.sh | sh -s -- --dir ~/bin --version 0.3.1
+curl -fsSL https://kinescope.ashray.xyz/install.sh | sh -s -- --dir ~/bin --version 0.3.2
 ```
 
 If you unpack an archive from the releases yourself on a Mac, macOS blocks a copy that a browser downloaded, because it is not notarized. Run `xattr -d com.apple.quarantine kine` once.

@@ -17,7 +17,7 @@ jobs:
       - name: Install kine and a virtual display
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb
-          curl -fsSL https://kinescope.ashray.xyz/install.sh | sh -s -- --version 0.3.1
+          curl -fsSL https://kinescope.ashray.xyz/install.sh | sh -s -- --version 0.3.2
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Record the menu and check it

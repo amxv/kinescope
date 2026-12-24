@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A pressed button is no longer reported as a flicker in a browser that is slow to draw either, as at the first click after it opened.
+
 ## 0.3.1 (2026-12-24)
 
 - On a page, a button that looks pressed while it is clicked is no longer reported as a flicker. `kine show` says `looked pressed for 60 ms`, and the timeline lists it in `presses`. If the page itself changes the button for a moment, that is still a flicker.

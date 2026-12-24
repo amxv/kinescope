@@ -12,9 +12,9 @@ if (window === window.top) {
     REPORT(JSON.stringify({ click: [down, clientX, clientY, button] }))
 
     // A pressed look can be seen only if a frame is drawn before the release.
-    const current = { down, drawn: null, undone: null, watcher: null }
+    const current = { down, drawn: false, undone: null, watcher: null }
     press = current
-    requestAnimationFrame(() => (current.drawn = now()))
+    requestAnimationFrame(() => (current.drawn = true))
 
     // The page itself may also change this element and change it back. That is a flicker.
     const first = new Map()
@@ -40,12 +40,18 @@ if (window === window.top) {
   addEventListener('mouseup', e => {
     if (!e.isTrusted || !press) return
     const current = press
-    const up = now()
     press = undefined
-    // Longer than a flicker, so that all of it is known.
-    setTimeout(() => {
-      current.watcher.disconnect()
-      REPORT(JSON.stringify({ press: [current.down, current.drawn, up, current.undone] }))
-    }, 200)
+    // Nobody saw it pressed.
+    if (!current.drawn) return current.watcher.disconnect()
+    // A busy browser may show the pressed look long after the release, but no later than it draws
+    // the second frame after it.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const shown = now()
+      // Longer than a flicker, so that all of it is known.
+      setTimeout(() => {
+        current.watcher.disconnect()
+        REPORT(JSON.stringify({ press: [current.down, shown, current.undone] }))
+      }, 200)
+    }))
   }, always)
 }

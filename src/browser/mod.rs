@@ -35,7 +35,8 @@ pub struct Pages {
 /// The mouse button held down on something, which then often looks pressed.
 struct Press {
     down: f64,
-    up: f64,
+    /// When the browser had drawn it as it looks after the release.
+    released: f64,
     /// Since when the page itself changed what was pressed, if it also changed it back.
     undone: Option<f64>,
     x: f64,
@@ -48,7 +49,7 @@ impl Press {
     fn explains(&self, f: &Flicker, pages: &[Snapshot]) -> bool {
         let end = f.at + f.seconds;
         f.at >= self.down
-            && f.at <= self.up + PRESS_DELAY
+            && f.at <= self.released + PRESS_DELAY
             && self.undone.is_none_or(|at| end <= at)
             && page::is_pressed(pages, self.down, self.x, self.y, f.area)
     }
@@ -541,18 +542,14 @@ impl Recording<'_> {
 
     /// Comes a moment after the button was released.
     fn press(&mut self, told: &Value) -> Option<()> {
-        let [down, drawn, up, undone]: [Option<f64>; 4] =
+        let [down, released, undone]: [Option<f64>; 3] =
             serde_json::from_value(told.clone()).ok()?;
         let since = |at: f64| at - self.started_at;
-        let (down, up) = (since(down?), up?);
-        // Released before anything was drawn, so nobody saw it pressed.
-        if drawn? > up {
-            return None;
-        }
+        let down = since(down?);
         let click = self.clicks.iter().find(|c| c.at == down)?;
         self.presses.push(Press {
             down,
-            up: since(up),
+            released: since(released?),
             undone: undone.map(since),
             x: click.x,
             y: click.y,
@@ -627,7 +624,7 @@ mod tests {
     fn a_pressed_look_is_told_from_a_flicker() {
         let press = |undone| Press {
             down: 1.0,
-            up: 1.06,
+            released: 1.06,
             undone,
             x: 100.0,
             y: 60.0,

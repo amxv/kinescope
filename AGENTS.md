@@ -111,7 +111,7 @@ Run `accuracy` and `bench/browser.py` before and after, and put both in your rep
 
 ## Traps
 
-- A frame shows a pressed button although nothing is wrong. `clicks.js` therefore reports when a frame was drawn during a press and whether the page itself changed the element. `bench/click.py` presses for a given time.
+- A frame shows a pressed button although nothing is wrong. `clicks.js` therefore reports until when a press could be seen, which in a busy browser is long after the release, and whether the page itself changed the element. `bench/click.py` presses for a given time.
 - Pictures from a browser can arrive out of order. `Page.screencastFrame` has the time of each, go by that.
 - Never run `auto-update on` to test it: it registers a job with the system. `tests/update.rs` does it with a pretended network and scheduler.
 - `nasm` must be on the PATH for the Linux build. Without it openh264 builds without its fast code and says nothing.

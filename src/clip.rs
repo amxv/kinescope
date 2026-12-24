@@ -29,7 +29,8 @@ pub struct Timeline {
     pub cpu_seconds: f64,
     pub activities: Vec<Activity>,
     pub flickers: Vec<Flicker>,
-    /// Small flickers left out of `flickers` because they belong to a constant animation.
+    /// Small flickers left out of `flickers` because they belong to a constant animation or to
+    /// something that slides.
     pub animated: usize,
     /// Where movement could have hidden a flicker, and when.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

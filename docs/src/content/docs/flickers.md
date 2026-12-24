@@ -12,6 +12,8 @@ A part of the screen that changes and is back within 150 milliseconds, exactly a
 Many things change quickly and are no bug. kine leaves these out:
 
 - **Things that move.** What slides, jumps or scrolls can look the same for a moment, but its surroundings show that it moved.
+- **What nobody can see.** Browsers round some colours differently from one frame to the next.
+- **Small gaps between words that slide past**, as when a sidebar opens. They are counted like the animations below.
 - **Constant small animations**, such as drifting dots. They are counted, and `kine show` says how many there were. Something larger, stronger or in another part of the screen is still reported.
 
 A caret that blinks twice a second is not a flicker, because it stays longer than 150 milliseconds.
@@ -60,6 +62,6 @@ This is true if no activity took longer than 0.4 seconds. You can use both tests
 - **A flash of a single frame at the display's full rate, now and then.** On a Mac in normal use, kine found 57 of 60 flashes that lasted one frame at 60 Hz.
 - **Anything longer than 150 milliseconds.** It appears in the timeline as an ordinary change.
 
-And it can report something that isn't a bug: a small thing that jumps a little further than its own width on every frame. What flashes at the same place in even intervals is usually meant to.
+And it can report something that isn't a bug: a small thing that jumps a little further than its own width on every frame, or the edge of something that slides, above all where only about 20 frames a second are drawn. Such places are often a single tile of 16 by 16 pixels. What flashes at the same place in even intervals is usually meant to.
 
 A flicker often shows up only sometimes. Record the same action a few times before you trust that it is gone, for example with [`kine check --repeat 5`](/docs/commands#kine-check).

@@ -102,15 +102,15 @@ impl Canvas {
                 {
                     continue;
                 }
-                let (mut hash, mut difference) = (0u64, 0u32);
+                let (mut hash, mut difference, mut most) = (0u64, 0u32, 0u8);
                 for i in 0..r.h {
                     let row = &source.data[from(i)..][..bytes];
                     let old = &mut self.pixels[to(i)..][..bytes];
-                    difference += old
-                        .iter()
-                        .zip(row)
-                        .map(|(a, b)| u32::from(a.abs_diff(*b)))
-                        .sum::<u32>();
+                    for (a, b) in old.iter().zip(row) {
+                        let by = a.abs_diff(*b);
+                        difference += u32::from(by);
+                        most = most.max(by);
+                    }
                     old.copy_from_slice(row);
                     keep(r, row);
                     hash = hash_row(hash, row);
@@ -121,6 +121,7 @@ impl Canvas {
                     before: analyzer.hash(tile),
                     after: hash,
                     amount: difference as f32 / (bytes * r.h) as f32,
+                    most,
                 });
             }
         }

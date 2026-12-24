@@ -1,5 +1,5 @@
 //! Draws known events on $DISPLAY and prints them, as the truth to test kine against.
-//! pattern flash COUNT MS | busy COUNT MS | stars COUNT MS | scroll SECONDS STEP | move SECONDS STEP | caret SECONDS | full SECONDS
+//! pattern flash COUNT MS | busy COUNT MS | stars COUNT MS | scroll SECONDS STEP | move SECONDS STEP | slide SECONDS STEP | caret SECONDS | full SECONDS
 #![cfg(not(target_os = "macos"))]
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use x11rb::connection::Connection;
@@ -208,6 +208,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 conn.copy_area(back, win, gc, 0, 0, 0, 0, w, h)?;
                 conn.sync()?;
                 std::thread::sleep(frame);
+            }
+        }
+        // Three lines of words slide along, 20 times a second, as when a sidebar opens slowly.
+        Some("slide") => {
+            let (start, step) = (Instant::now(), number(2, 30.0) as i32);
+            let back = conn.generate_id()?;
+            conn.create_pixmap(screen.root_depth, back, win, w, 200)?;
+            let mut offset = 0;
+            while start.elapsed().as_secs_f64() < number(1, 5.0) {
+                offset += step;
+                conn.change_gc(gc, &ChangeGCAux::new().foreground(0x202830))?;
+                let all = Rectangle {
+                    x: 0,
+                    y: 0,
+                    width: w,
+                    height: 200,
+                };
+                conn.poly_fill_rectangle(back, gc, &[all])?;
+                conn.change_gc(gc, &ChangeGCAux::new().foreground(0xd0d0d0))?;
+                let words: Vec<Rectangle> = (0..3)
+                    .flat_map(|line| (offset / 60..offset / 60 + 24).map(move |i| (line, i)))
+                    .map(|(line, i)| Rectangle {
+                        x: (i * 60 - offset + (i * 7) % 20) as i16,
+                        y: (20 + line * 70) as i16,
+                        width: (12 + (line * 31 + i * 17) % 38) as u16,
+                        height: 11,
+                    })
+                    .collect();
+                conn.poly_fill_rectangle(back, gc, &words)?;
+                conn.copy_area(back, win, gc, 0, 0, 0, 300, w, 200)?;
+                conn.sync()?;
+                std::thread::sleep(frame * 3);
             }
         }
         Some("move") => {

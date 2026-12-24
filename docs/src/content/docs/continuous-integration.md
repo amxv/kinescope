@@ -54,6 +54,6 @@ The names with `./` stand for your own scripts.
 
 - **Pin the version**, as above. A newer kine may find more.
 - **Wait until the app has loaded** before you start to record, or its loading is part of the test.
-- **Hide what always moves**, such as carets and spinners, or `--until-still` waits for its limit.
+- **Hide what always moves**, such as spinners, or `--until-still` waits for its limit.
 - **Leave some room in `--settles-within`.** Runners are slower than your computer and share their processor.
 - A clip shows whatever your app showed. Don't upload it from builds with private data.

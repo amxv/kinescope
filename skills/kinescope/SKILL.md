@@ -54,6 +54,7 @@ kine frame clip --at 4.08 a.png      # one moment, full size
 
 - Status 4 means that kine can't tell, and the output says when and why. Status 1 is an error. Never report either as a passed or failed test. If movement could have hidden a flicker, stop that movement, for example with `prefers-reduced-motion`, and check again.
 - For a flicker, take frames just before, during and after it. Its place is given in pixels, and on a page also as an element such as `menu "Options" (ul.menu)`. That says where it flickered, not which code did it.
+- A single tile of 16 by 16 pixels that flickers while something slides is often only the edge of it. Look at frames before you go after it.
 - What flickers in one place at even intervals is usually meant to blink, such as a caret.
 - `started_at` in `timeline.json` is Unix time. Add a moment's seconds to find it in logs.
 - The pointer is not in the picture.

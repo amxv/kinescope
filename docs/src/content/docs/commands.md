@@ -18,7 +18,7 @@ Records a display, or a page in a browser, into the folder `CLIP`, which must no
 | Option | Meaning |
 |---|---|
 | `--seconds N` | Stop after N seconds. Without it, stop with Ctrl-C. |
-| `--until-still N` | Stop once nothing has changed for N seconds. |
+| `--until-still N` | Stop once nothing has changed for N seconds. A caret that blinks doesn't count. |
 | `--events` | Print a line of JSON when the recording is `ready` and when it is `complete`. |
 | `--browser ADDRESS` | Record a page instead of a display: the port, `http://` or `ws://` address of a Chromium browser's debugging connection. See [Record a page](/docs/browsers). |
 | `--page TEXT` | With `--browser`: which page, by a part of its address or title. By default the only visible one. |

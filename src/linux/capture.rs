@@ -210,6 +210,8 @@ impl Screen {
         let end = limits.seconds.map(|s| start + Duration::from_secs_f64(s));
         let mut last_grab: Option<Instant> = None;
         let mut last_change = start;
+        // When it last showed something new, which a blinking caret doesn't.
+        let mut last_new = start;
         let mut unsettled = false;
         let mut stills = 0;
         let mut dirty = false;
@@ -218,8 +220,7 @@ impl Screen {
                 dirty = true;
             }
             let now = Instant::now();
-            if end.is_some_and(|e| now >= e)
-                || limits.quiet_by(last_change).is_some_and(|q| now >= q)
+            if end.is_some_and(|e| now >= e) || limits.quiet_by(last_new).is_some_and(|q| now >= q)
             {
                 break;
             }
@@ -246,7 +247,9 @@ impl Screen {
                     });
                 }
                 if !changes.is_empty() {
-                    analyzer.push(update.at, &changes);
+                    if analyzer.push(update.at, &changes) {
+                        last_new = now;
+                    }
                     last_change = now;
                     unsettled = true;
                     if !send(Message::Update(update)) {
@@ -267,7 +270,7 @@ impl Screen {
             }
             let wake = [
                 end,
-                limits.quiet_by(last_change),
+                limits.quiet_by(last_new),
                 dirty.then_some(due),
                 unsettled.then_some(last_change + settle),
             ]

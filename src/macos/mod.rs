@@ -102,6 +102,8 @@ pub fn record(
     let mut start = 0.0;
     let mut started_at = 0.0;
     let mut last_change = started;
+    // When it last showed something new, which a blinking caret doesn't.
+    let mut last_new = started;
     let mut changed_at = 0.0;
     let mut unsettled = false;
     let mut stills = 0;
@@ -124,7 +126,7 @@ pub fn record(
             .map(|s| started + Duration::from_secs_f64(s));
         if state.is_some()
             && (end.is_some_and(|e| now >= e)
-                || options.quiet_by(last_change).is_some_and(|q| now >= q))
+                || options.quiet_by(last_new).is_some_and(|q| now >= q))
         {
             break None;
         }
@@ -165,7 +167,7 @@ pub fn record(
         }
         let wake = [
             end,
-            options.quiet_by(last_change),
+            options.quiet_by(last_new),
             unsettled.then_some(last_change + settle),
             (follow && state.is_some()).then_some(looked + LOOK),
             movie
@@ -230,6 +232,7 @@ pub fn record(
                         .checked_sub(Duration::from_secs_f64((host_now() - start).max(0.0)))
                         .unwrap_or(started);
                     last_change = started;
+                    last_new = started;
                     started_at = unix_time() - (host_now() - start);
                     state = Some(begun);
                     ready()?;
@@ -282,8 +285,11 @@ pub fn record(
                 }
                 if !changes.is_empty() {
                     changed_at = seconds(&sample) - start;
-                    analyzer.push(changed_at, &changes);
+                    let new = analyzer.push(changed_at, &changes);
                     last_change = Instant::now();
+                    if new {
+                        last_new = last_change;
+                    }
                     unsettled = true;
                     if let Some(movie) = &mut movie {
                         movie.push(sample);

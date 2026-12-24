@@ -8,6 +8,17 @@ const FLICKER_SECONDS: f64 = 0.15;
 /// How many past states of a tile are remembered. More than a tile can have within
 /// `FLICKER_SECONDS` at 120 frames per second, or the start of an event is forgotten.
 const PAST: usize = 20;
+/// Browsers round colours differently from one frame to the next. Nobody sees a tile whose bytes
+/// all differ by at most this much, and by less than `FAINT_AMOUNT` on average.
+const FAINT_MOST: u8 = 4;
+const FAINT_AMOUNT: f32 = 0.1;
+/// The most tiles of something small, such as a caret or a word.
+const SMALL: usize = 4;
+/// Something small that flashes is a gap between things that slide past if so many other tiles in
+/// line with it show new things,
+const SLIDING: usize = 6;
+/// or one in so many of the whole screen, as when a sidebar opens and everything makes room.
+const SLIDING_SHARE: usize = 20;
 /// Quiet this long separates two activities.
 pub const SETTLE_SECONDS: f64 = 0.3;
 /// Movement of a part of the screen can hide a flicker in it. It is reported when it lasts at
@@ -105,6 +116,8 @@ pub struct Change {
     pub after: u64,
     /// The average difference of its bytes, from 0 to 255.
     pub amount: f32,
+    /// The largest difference of one of its bytes.
+    pub most: u8,
 }
 
 /// A state that a tile left.
@@ -114,6 +127,7 @@ struct Left {
     at: f64,
     frame: u32,
     amount: f32,
+    most: u8,
 }
 
 /// How a tile that changed relates to its own past.
@@ -133,6 +147,8 @@ struct Candidate {
     end: f64,
     /// How different the screen looked meanwhile.
     strength: f32,
+    /// It is a gap between things that slid along its row or column.
+    slid: bool,
 }
 
 pub struct Analyzer {
@@ -196,9 +212,11 @@ impl Analyzer {
         tiles.map(|t| self.tile_rect(t)).reduce(Rect::union)
     }
 
-    pub fn push(&mut self, at: f64, changes: &[Change]) {
+    /// Takes the changes of a frame. Returns whether they show anything new. A caret that blinks
+    /// doesn't: something small that looks as it did before.
+    pub fn push(&mut self, at: f64, changes: &[Change]) -> bool {
         let Some(area) = self.bounds(changes.iter().map(|c| c.tile)) else {
-            return;
+            return false;
         };
         match self.activities.last_mut() {
             Some(a) if at - a.end <= SETTLE_SECONDS => {
@@ -237,8 +255,13 @@ impl Analyzer {
                 at,
                 frame: self.frame,
                 amount: c.amount,
+                most: c.most,
             });
         }
+        let new = changes.len() > SMALL
+            || changes
+                .iter()
+                .any(|c| self.changed[c.tile] == Some(Return::New));
         let mut seen = std::collections::HashSet::new();
         for c in changes {
             if matches!(self.changed[c.tile], Some(Return::Quick(..))) && !seen.contains(&c.tile) {
@@ -251,6 +274,41 @@ impl Analyzer {
             self.changed[c.tile] = None;
         }
         self.watch_movement(at, changes);
+        new
+    }
+
+    /// Whether many other tiles in the same rows or columns, or on the whole screen, changed in
+    /// these frames and show something new in this one.
+    fn slides(&self, area: Rect, left: std::ops::RangeInclusive<u32>) -> bool {
+        let (columns, rows) = (self.columns, self.current.len() / self.columns);
+        let (x0, x1) = (area.x / TILE, (area.x + area.w).div_ceil(TILE));
+        let (y0, y1) = (area.y / TILE, (area.y + area.h).div_ceil(TILE));
+        let changed = |t: usize, frames: &std::ops::RangeInclusive<u32>| {
+            let seen = |l: &&Left| l.amount >= FAINT_AMOUNT || l.most > FAINT_MOST;
+            self.past[t]
+                .iter()
+                .filter(seen)
+                .any(|l| frames.contains(&l.frame))
+        };
+        let now = self.frame..=self.frame;
+        let many = |least: usize, tiles: &mut dyn Iterator<Item = usize>| {
+            let (mut before, mut after) = (0, 0);
+            for t in tiles {
+                before += usize::from(changed(t, &left));
+                after += usize::from(self.changed[t] == Some(Return::New) && changed(t, &now));
+            }
+            before >= least && after >= least
+        };
+        many(
+            SLIDING,
+            &mut (y0..y1).flat_map(|r| (0..columns).map(move |c| r * columns + c)),
+        ) || many(
+            SLIDING,
+            &mut (x0..x1).flat_map(|c| (0..rows).map(move |r| r * columns + c)),
+        ) || many(
+            self.current.len() / SLIDING_SHARE,
+            &mut (0..self.current.len()),
+        )
     }
 
     /// Notes where `judge` would take a flicker for a part of the movement around it.
@@ -403,6 +461,16 @@ impl Analyzer {
                 .fold(0.0, f32::max)
         };
         let strength = group.iter().map(|&t| peak(t)).sum::<f32>() / group.len() as f32;
+        let most = |t: usize| {
+            self.past[t]
+                .iter()
+                .filter(|l| l.frame >= first.0)
+                .map(|l| l.most)
+        };
+        if strength < FAINT_AMOUNT && group.iter().all(|&t| most(t).all(|m| m <= FAINT_MOST)) {
+            return;
+        }
+        let slid = group.len() <= SMALL && self.slides(area, first.0..=last);
         self.candidates.push(Candidate {
             flicker: Flicker {
                 at: first.1,
@@ -412,6 +480,7 @@ impl Analyzer {
             },
             end: at,
             strength,
+            slid,
         });
     }
 
@@ -468,7 +537,7 @@ impl Analyzer {
         };
         let (mut flickers, mut animated) = (vec![], 0);
         for c in list.iter().filter(|c| !on_a_path(c)) {
-            if ambient(c) {
+            if c.slid || ambient(c) {
                 animated += 1
             } else {
                 flickers.push(c.flicker.clone())
@@ -500,6 +569,7 @@ mod tests {
                     before: a.hash(tile),
                     after,
                     amount: 9.0,
+                    most: 9,
                 })
                 .collect();
             a.push(*at, &changes);
@@ -589,6 +659,7 @@ mod tests {
                         before: 0,
                         after: look,
                         amount,
+                        most: amount as u8,
                     }],
                 );
                 a.push(
@@ -598,6 +669,7 @@ mod tests {
                         before: look,
                         after: 0,
                         amount,
+                        most: amount as u8,
                     }],
                 );
             };
@@ -623,6 +695,7 @@ mod tests {
                     before: look(!on),
                     after: look(on),
                     amount,
+                    most: amount as u8,
                 })
                 .collect();
             a.push(at, &changes);
@@ -678,6 +751,7 @@ mod tests {
                         before: a.hash(tile),
                         after,
                         amount: 9.0,
+                        most: 9,
                     }
                 })
                 .filter(|c| c.before != c.after)
@@ -699,6 +773,7 @@ mod tests {
                     before: a.hash(tile),
                     after: i + 1,
                     amount: 9.0,
+                    most: 9,
                 })
                 .collect();
             a.push(1.0 + i as f64 * 0.05, &changes);
@@ -723,6 +798,78 @@ mod tests {
         assert!(play(&[(1.0, &all(1)), (1.8, &all(2))]).unclear.is_empty());
     }
 
+    /// Words slide along a row, and where there was a gap there is one again.
+    #[test]
+    fn a_gap_between_sliding_words_is_not_a_flicker() {
+        let mut a = Analyzer::new(640, 640, vec![0; 1600]);
+        for step in 0..3 {
+            let changes: Vec<Change> = (800..830)
+                .map(|tile| (tile, (tile + step) % 3 == 0))
+                .map(|(tile, gap)| (tile, if gap { 0 } else { tile * 10 + step }))
+                .map(|(tile, after)| Change {
+                    tile,
+                    before: a.hash(tile),
+                    after: after as u64,
+                    amount: 9.0,
+                    most: 90,
+                })
+                .filter(|c| c.before != c.after)
+                .collect();
+            a.push(1.0 + step as f64 * 0.05, &changes);
+        }
+        let found = a.finish();
+        assert!(found.flickers.is_empty(), "{:?}", found.flickers);
+        assert!(found.animated > 0);
+    }
+
+    #[test]
+    fn icons_that_flash_together_are_flickers() {
+        let icons = |look: u64| [50, 52, 54, 56, 58].map(|t| (t, look));
+        let a = play(&[(1.0, &icons(9)), (1.016, &icons(0))]);
+        assert_eq!(a.flickers.len(), 5);
+    }
+
+    #[test]
+    fn what_nobody_can_see_is_not_a_flicker() {
+        let flash = |amount: f32, most: u8| {
+            let mut a = Analyzer::new(160, 160, vec![0; 100]);
+            for (at, before, after) in [(1.0, 0, 9), (1.05, 9, 0)] {
+                let change = Change {
+                    tile: 5,
+                    before,
+                    after,
+                    amount,
+                    most,
+                };
+                a.push(at, &[change]);
+            }
+            a.finish().flickers.len()
+        };
+        assert_eq!(flash(0.005, 3), 0);
+        // A pale area, and a small dot.
+        assert_eq!(flash(2.0, 3), 1);
+        assert_eq!(flash(0.05, 60), 1);
+    }
+
+    #[test]
+    fn a_caret_shows_nothing_new_after_its_first_blink() {
+        let mut a = Analyzer::new(160, 160, vec![0; 100]);
+        let new: Vec<bool> = (0..6)
+            .map(|i| {
+                let (before, after) = if i % 2 == 0 { (0, 9) } else { (9, 0) };
+                let change = Change {
+                    tile: 5,
+                    before,
+                    after,
+                    amount: 9.0,
+                    most: 90,
+                };
+                a.push(1.0 + i as f64 * 0.6, &[change])
+            })
+            .collect();
+        assert_eq!(new, [true, false, false, false, false, false]);
+    }
+
     #[test]
     fn a_shape_that_jumps_is_not_a_flicker() {
         let mut a = Analyzer::new(160, 160, vec![0; 100]);
@@ -733,6 +880,7 @@ mod tests {
                 before: 0,
                 after: 9,
                 amount: 9.0,
+                most: 9,
             }],
         );
         for i in 1..5 {
@@ -745,12 +893,14 @@ mod tests {
                         before: 9,
                         after: 0,
                         amount: 9.0,
+                        most: 9,
                     },
                     Change {
                         tile: i * 2,
                         before: 0,
                         after: 9,
                         amount: 9.0,
+                        most: 9,
                     },
                 ],
             );
@@ -769,6 +919,7 @@ mod tests {
                 before: 0,
                 after: 9,
                 amount: 9.0,
+                most: 9,
             }],
         );
         for i in 1..9 {
@@ -781,12 +932,14 @@ mod tests {
                         before: 9,
                         after: 0,
                         amount: 9.0,
+                        most: 9,
                     },
                     Change {
                         tile: i,
                         before: 0,
                         after: 9,
                         amount: 9.0,
+                        most: 9,
                     },
                 ],
             );

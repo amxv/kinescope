@@ -21,7 +21,7 @@ for kind, ms in [*(("flash", ms) for ms in (100, 50, 33, 16.7, 8, 4)), *((kind, 
             if i not in used and abs(t["started_at"] + f["at"] - at) < .05 and a["x"] <= x < a["x"] + a["w"] and (y < 0 or a["y"] <= y < a["y"] + a["h"]):
                 used.add(i); hits += 1; errors.append(abs(f["seconds"] * 1000 - length)); break
     print(f"{kind} {ms:>5} ms: found {hits}/{len(truth)}, false {len(t['flickers']) - len(used)}, length off by at most {max(errors, default=0):.1f} ms")
-for args in (("caret", 6), ("move", 5, 6), ("move", 5, 25), ("move", 5, 60), ("move", 5, 90), ("move", 5, 120), ("scroll", 4, 3), ("scroll", 4, 7), ("scroll", 4, 16), ("scroll", 4, 40), ("full", 4)):
+for args in (("caret", 6), ("move", 5, 6), ("move", 5, 25), ("move", 5, 60), ("move", 5, 90), ("move", 5, 120), ("slide", 4, 11), ("slide", 4, 30), ("slide", 4, 47), ("scroll", 4, 3), ("scroll", 4, 7), ("scroll", 4, 16), ("scroll", 4, 40), ("full", 4)):
     if only and args[0] not in only: continue
     t, _ = clip("-".join(map(str, args)), *args)
     print(f"{' '.join(map(str, args)):>12}: false flickers {len(t['flickers'])}, unclear for {sum(u['end'] - u['start'] for u in t.get('unclear', [])):.1f} of {t['seconds']:.1f} s, {t['frames']} frames, {t['merged_frames']} merged, cpu {t['cpu_seconds'] / t['seconds'] * 100:.1f}%")

@@ -279,6 +279,8 @@ pub fn record(
     let settle = Duration::from_secs_f64(SETTLE_SECONDS);
     let mut started = began;
     let mut last_change = began;
+    // When it last showed something new, which a blinking caret doesn't.
+    let mut last_new = began;
     let mut changed_at = 0.0;
     let mut newest = 0.0;
     let mut unsettled = false;
@@ -295,7 +297,7 @@ pub fn record(
             .map(|s| started + Duration::from_secs_f64(s));
         if recording.state.is_some()
             && (end.is_some_and(|e| now >= e)
-                || options.quiet_by(last_change).is_some_and(|q| now >= q))
+                || options.quiet_by(last_new).is_some_and(|q| now >= q))
         {
             break None;
         }
@@ -313,7 +315,7 @@ pub fn record(
         }
         let wake = [
             end,
-            options.quiet_by(last_change),
+            options.quiet_by(last_new),
             unsettled.then_some(last_change + settle),
             behind.then_some(now + Duration::from_millis(5)),
             recording.state.is_none().then_some(first_by),
@@ -352,6 +354,7 @@ pub fn record(
             recording.look(0.0)?;
             started = Instant::now();
             last_change = started;
+            last_new = started;
             ready()?;
             continue;
         };
@@ -369,10 +372,13 @@ pub fn record(
         canvas.absorb(all, picture.source(), analyzer, &mut changes, |_, _| {});
         if !changes.is_empty() {
             changed_at = (picture.at - recording.started_at).max(changed_at + NEXT);
-            analyzer.push(changed_at, &changes);
+            let new = analyzer.push(changed_at, &changes);
             let tiles: Vec<Rect> = changes.iter().map(|c| analyzer.tile_rect(c.tile)).collect();
             film.frame(changed_at, canvas, &tiles)?;
             last_change = Instant::now();
+            if new {
+                last_new = last_change;
+            }
             unsettled = true;
         }
     };

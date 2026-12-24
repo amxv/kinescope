@@ -32,7 +32,7 @@ Score only some scenes, and list what was reported wrongly, after a build:
 boatparty run --sh 'cargo build --release --bins --examples && xvfb-run -a -s "-screen 0 1280x800x24" python3 bench/accuracy.py busy scroll --list'
 ```
 
-Scenes are `flash`, `busy`, `stars`, `caret`, `move`, `scroll` and `full`, drawn by `examples/pattern.rs`.
+Scenes are `flash`, `busy`, `stars`, `caret`, `move`, `slide`, `scroll` and `full`, drawn by `examples/pattern.rs`.
 
 Score recordings of a page, in a headless Chrome that is on the `PATH` or in `CHROME`:
 

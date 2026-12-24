@@ -526,7 +526,7 @@ fn print(clip: &Path, t: &Timeline) -> Result<()> {
     }
     if t.animated > 0 {
         println!(
-            "{} small flickers belong to an animation and are not listed",
+            "{} small flickers belong to an animation or to something that slid, and are not listed",
             t.animated
         );
     }

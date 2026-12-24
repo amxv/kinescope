@@ -4,6 +4,8 @@
 
 - **Check an action with one command.** `kine check --browser ADDRESS -- agent-browser click "#options"` waits until it records, runs the command, waits until the page is quiet and says whether anything flickered. `--repeat 5` does it five times, for what happens only sometimes.
 - **kine says when it can't tell.** Where a large part of the screen moves for half a second or longer, a flicker can go unseen. The timeline lists such stretches as `unclear`, and `kine assert --no-flicker` ends with status 4 instead of 0. A recording that ended early does the same, and says why in `ended_early`.
+- **`--until-still` no longer waits for a blinking caret.** Something small that only looks as it did before doesn't count as a change there.
+- Fewer false alarms while a sidebar or panel slides: gaps between words that slide past are counted as animation, and differences in colour too small to see are ignored.
 - A click on a page that was recorded before is listed once, not once for every recording.
 
 ## 0.2.1 (2026-12-23)

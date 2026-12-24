@@ -29,6 +29,8 @@ let moving = true;
   if (scene == 'spinner') spin.style.transform = `rotate(${t / 3}deg)`;
   if (scene == 'scroll') scrollTo(0, t / 2 % 2000);
   if (scene == 'full') full.style.background = `linear-gradient(${t / 5}deg, #f06, #06f, #0f6)`; } })();
+// A bug: the button itself is gone for two frames after a click.
+if (scene == 'gone') options.onclick = async () => { options.style.visibility = 'hidden'; await paint(); await paint(); options.style.visibility = ''; };
 (async () => {
   await fetch('/go'); const menu = document.querySelector('.menu'), seen = [];
   for (let i = 0; i < +count; i++) {
@@ -102,14 +104,19 @@ try:
         subprocess.run([kine, "frame", clip, "--at", "0.1", folder / "frame.png"], check=True)
         # `kine check` runs a command that makes the page start: it flashes, moves as a whole, or does nothing.
         start = [sys.executable, "-c", f"import urllib.request as r; r.urlopen('http://127.0.0.1:{site.server_port}/start')"]
-        for scene, count, command, status in (("quiet", 1, start, 3), ("full", 4, start, 4), ("still", 0, start, 4), ("still", 0, ["false"], 1)):
+        # A button that only looks pressed is no flicker, one that is gone for a moment is.
+        press = [sys.executable, root / "bench/click.py", port, "PAGE", "380", "80", "60"]
+        for scene, count, command, status, presses in (("quiet", 1, start, 3, 0), ("full", 4, start, 4, 0), ("still", 0, start, 4, 0), ("still", 0, ["false"], 1, 0),
+                                                       ("still", 0, press, 0, 1), ("gone", 0, press, 3, 0)):
             go.clear()
             tab = json.load(urllib.request.urlopen(urllib.request.Request(
                 f"http://127.0.0.1:{port}/json/new?http://127.0.0.1:{site.server_port}/?{scene},50,{count}", method="PUT")))
             time.sleep(1)
-            done = subprocess.run([kine, "check", "--browser", port, "--page", f"?{scene},50", folder / f"check-{scene}-{command[0] == 'false'}", "--", *command],
+            clip = pathlib.Path(tempfile.mkdtemp(dir=folder)) / "clip"
+            done = subprocess.run([kine, "check", "--browser", port, "--page", f"?{scene},50", clip, "--", *(tab["id"] if c == "PAGE" else c for c in command)],
                                   capture_output=True, text=True)
-            assert done.returncode == status, (scene, command[0], done)
+            assert done.returncode == status, (scene, command, done)
+            assert len(json.loads((clip / "timeline.json").read_text()).get("presses", [])) == presses, (scene, command, done)
             urllib.request.urlopen(f"http://127.0.0.1:{port}/json/close/{tab['id']}")
         print("recording a page works")
         sys.exit()

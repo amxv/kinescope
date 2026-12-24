@@ -27,19 +27,49 @@ pub struct Target {
 }
 
 /// The pages of a recording, to name the places of what changed.
-pub struct Pages(Vec<Snapshot>);
+pub struct Pages {
+    list: Vec<Snapshot>,
+    presses: Vec<Press>,
+}
+
+/// The mouse button held down on something, which then often looks pressed.
+struct Press {
+    down: f64,
+    up: f64,
+    /// Since when the page itself changed what was pressed, if it also changed it back.
+    undone: Option<f64>,
+    x: f64,
+    y: f64,
+}
+
+impl Press {
+    /// Whether this is only the pressed look. The page's own changes are not. One that fades in and
+    /// out passes the same colours twice, so it can also begin in the middle.
+    fn explains(&self, f: &Flicker, pages: &[Snapshot]) -> bool {
+        let end = f.at + f.seconds;
+        f.at >= self.down
+            && f.at <= self.up + PRESS_DELAY
+            && self.undone.is_none_or(|at| end <= at)
+            && page::is_pressed(pages, self.down, self.x, self.y, f.area)
+    }
+}
 
 impl Pages {
     pub fn name(&self, area: Rect, start: f64, end: f64) -> Option<String> {
-        page::place(&self.0, area, start, end)
+        page::place(&self.list, area, start, end)
     }
 
     pub fn name_flicker(&self, f: &Flicker) -> Option<String> {
         self.name(f.area, f.at, f.at + f.seconds)
     }
 
+    /// Whether something only looked pressed while it was clicked.
+    pub fn is_press(&self, f: &Flicker) -> bool {
+        self.presses.iter().any(|p| p.explains(f, &self.list))
+    }
+
     pub fn list(&self) -> Vec<Page> {
-        self.0.iter().map(Snapshot::page).collect()
+        self.list.iter().map(Snapshot::page).collect()
     }
 }
 
@@ -49,12 +79,12 @@ enum Message {
     Browser(Value),
 }
 
-/// Reports where the user or an agent clicks. It runs apart from the page's own scripts, which
-/// can't see it. It stays until the page goes away, so every recording has a name of its own for
-/// `REPORT`, or it would also hear the listeners of those before it.
-const CLICKS: &str = "if (window === window.top) addEventListener('mousedown', e => {
-  if (e.isTrusted) REPORT(JSON.stringify([Date.now() / 1000, e.clientX, e.clientY, e.button]))
-}, { capture: true, passive: true })";
+/// Reports where the user or an agent clicks. It stays until the page goes away, so every recording
+/// has a name of its own for `REPORT`, or it would also hear the listeners of those before it.
+const CLICKS: &str = include_str!("clicks.js");
+
+/// How long after the page a picture may show that something is not pressed any more.
+const PRESS_DELAY: f64 = 0.05;
 
 /// The least time between two frames. A Mac can't finish a video in which two share a moment.
 const NEXT: f64 = 0.001;
@@ -272,6 +302,7 @@ pub fn record(
         half: HashMap::new(),
         pages: vec![],
         clicks: vec![],
+        presses: vec![],
         visits: vec![],
         scale: 1.0,
     };
@@ -438,6 +469,7 @@ struct Recording<'a> {
     half: HashMap<u64, (Half, Value)>,
     pages: Vec<Snapshot>,
     clicks: Vec<Click>,
+    presses: Vec<Press>,
     visits: Vec<Visit>,
     scale: f64,
 }
@@ -468,16 +500,10 @@ impl Recording<'_> {
         let params = &message["params"];
         match message["method"].as_str()? {
             "Runtime.bindingCalled" if params["name"] == self.report => {
-                let click: [f64; 4] = serde_json::from_str(params["payload"].as_str()?).ok()?;
-                let at = click[0] - self.started_at;
-                if self.state.is_some() && at >= 0.0 {
-                    self.clicks.push(Click {
-                        at,
-                        x: click[1] * self.scale,
-                        y: click[2] * self.scale,
-                        right: click[3] == 2.0,
-                        on: None,
-                    });
+                let told: Value = serde_json::from_str(params["payload"].as_str()?).ok()?;
+                if self.state.is_some() {
+                    self.click(&told["click"]);
+                    self.press(&told["press"]);
                 }
             }
             "Page.frameNavigated" if params["frame"]["parentId"].is_null() => {
@@ -497,6 +523,41 @@ impl Recording<'_> {
             _ => {}
         }
         None
+    }
+
+    fn click(&mut self, told: &Value) -> Option<()> {
+        let [at, x, y, button]: [f64; 4] = serde_json::from_value(told.clone()).ok()?;
+        let at = at - self.started_at;
+        (at >= 0.0).then(|| {
+            self.clicks.push(Click {
+                at,
+                x: x * self.scale,
+                y: y * self.scale,
+                right: button == 2.0,
+                on: None,
+            });
+        })
+    }
+
+    /// Comes a moment after the button was released.
+    fn press(&mut self, told: &Value) -> Option<()> {
+        let [down, drawn, up, undone]: [Option<f64>; 4] =
+            serde_json::from_value(told.clone()).ok()?;
+        let since = |at: f64| at - self.started_at;
+        let (down, up) = (since(down?), up?);
+        // Released before anything was drawn, so nobody saw it pressed.
+        if drawn? > up {
+            return None;
+        }
+        let click = self.clicks.iter().find(|c| c.at == down)?;
+        self.presses.push(Press {
+            down,
+            up: since(up),
+            undone: undone.map(since),
+            x: click.x,
+            y: click.y,
+        });
+        Some(())
     }
 
     fn visit(&mut self, url: &Value) {
@@ -550,6 +611,46 @@ impl Recording<'_> {
             height: canvas.height,
             filmed,
         };
-        Ok((recorded, Pages(self.pages)))
+        let pages = Pages {
+            list: self.pages,
+            presses: self.presses,
+        };
+        Ok((recorded, pages))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pressed_look_is_told_from_a_flicker() {
+        let press = |undone| Press {
+            down: 1.0,
+            up: 1.06,
+            undone,
+            x: 100.0,
+            y: 60.0,
+        };
+        let flicker = |at, seconds, x| Flicker {
+            at,
+            seconds,
+            area: Rect {
+                x,
+                y: 48,
+                w: 64,
+                h: 32,
+            },
+            on: None,
+        };
+        let only_pressed = |undone, f| press(undone).explains(&f, &[]);
+        assert!(only_pressed(None, flicker(1.03, 0.1, 64)));
+        // Before, too late, or somewhere else.
+        assert!(!only_pressed(None, flicker(0.98, 0.1, 64)));
+        assert!(!only_pressed(None, flicker(1.2, 0.02, 64)));
+        assert!(!only_pressed(None, flicker(1.03, 0.1, 320)));
+        // The page changed the button and changed it back, during this flicker or only after it.
+        assert!(!only_pressed(Some(1.1), flicker(1.03, 0.1, 64)));
+        assert!(only_pressed(Some(1.2), flicker(1.03, 0.1, 64)));
     }
 }

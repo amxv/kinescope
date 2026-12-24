@@ -34,6 +34,7 @@ Times are seconds from the start of the video. Places are pixels of the video, f
 | `cpu_seconds` | Processor time of the recorder |
 | `activities` | Stretches in which the screen kept changing, separated by 0.3 quiet seconds: `start`, `end`, `frames` and `area` |
 | `flickers` | What changed and returned to what it was within 150 ms: `at`, `seconds` and `area` |
+| `presses` | On a page: what looked pressed for a moment while it was clicked, with the same fields as a flicker. Left out if there was nothing. |
 | `animated` | Small flickers left out because they belong to a constant animation or to something that slides |
 | `unclear` | Stretches in which a tenth of the screen or more moved for at least half a second, so that a flicker there can go unseen: `start`, `end` and `area`. Left out if there were none. |
 | `ended_early` | Why the recording ended before it should have, for example because the page was closed. Left out if it didn't. |

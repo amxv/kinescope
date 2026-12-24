@@ -298,6 +298,7 @@ fn film(
         }
     };
     let mut found = recorded.analyzer.finish();
+    let mut presses = vec![];
     if let Some(pages) = pages {
         for a in &mut found.activities {
             a.on = pages.name(a.area, a.start, a.end);
@@ -305,6 +306,7 @@ fn film(
         for f in &mut found.flickers {
             f.on = pages.name_flicker(f);
         }
+        (presses, found.flickers) = found.flickers.into_iter().partition(|f| pages.is_press(f));
         for u in &mut found.unclear {
             u.on = pages.name(u.area, u.start, u.end);
         }
@@ -328,6 +330,7 @@ fn film(
         cpu_seconds: cpu_seconds(),
         activities: found.activities,
         flickers: found.flickers,
+        presses,
         animated: found.animated,
         unclear: found.unclear,
         ended_early: recorded.ended_early,
@@ -554,6 +557,16 @@ fn print(clip: &Path, t: &Timeline) -> Result<()> {
                 "FLICKER for {:.0} ms, {}",
                 f.seconds * 1000.0,
                 named(&f.on, &f.area)
+            ),
+        ));
+    }
+    for p in &t.presses {
+        lines.push((
+            p.at,
+            format!(
+                "looked pressed for {:.0} ms, {}",
+                p.seconds * 1000.0,
+                named(&p.on, &p.area)
             ),
         ));
     }

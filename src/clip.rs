@@ -29,6 +29,9 @@ pub struct Timeline {
     pub cpu_seconds: f64,
     pub activities: Vec<Activity>,
     pub flickers: Vec<Flicker>,
+    /// What looked pressed for a moment while it was clicked on a page, and is not a flicker.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub presses: Vec<Flicker>,
     /// Small flickers left out of `flickers` because they belong to a constant animation or to
     /// something that slides.
     pub animated: usize,

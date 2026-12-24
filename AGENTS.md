@@ -89,7 +89,7 @@ The screen on the home page (`docs/src/landing/`) is a real little app with a re
 - `src/picture.rs`: PNG files and contact sheets.
 - `docs/src/content/docs/`: the documentation, with the clip format in `clip-format.md` and every option in `commands.md`.
 - `skills/kinescope/`: what we teach agents that use kine. It is in every release.
-- `src/browser/`: records a page through the browser's debugging connection. `socket.rs` is that connection, `page.rs` the text of a page and the names of places. `Film` in each system folder writes its video.
+- `src/browser/`: records a page through the browser's debugging connection. `socket.rs` is that connection, `page.rs` the text of a page and the names of places, `clicks.js` what listens for clicks on the page. `Film` in each system folder writes its video.
 - `src/linux/`: X11 damage reports and shared memory, openh264 in software, and our own MP4 writer.
 - `src/macos/`: ScreenCaptureKit and AVFoundation. `stream.rs` receives frames and sound, `movie.rs` writes and reads the video, `clicks.rs` listens for clicks and `guard.rs` decides who may record.
 
@@ -111,6 +111,7 @@ Run `accuracy` and `bench/browser.py` before and after, and put both in your rep
 
 ## Traps
 
+- A frame shows a pressed button although nothing is wrong. `clicks.js` therefore reports when a frame was drawn during a press and whether the page itself changed the element. `bench/click.py` presses for a given time.
 - Pictures from a browser can arrive out of order. `Page.screencastFrame` has the time of each, go by that.
 - Never run `auto-update on` to test it: it registers a job with the system. `tests/update.rs` does it with a pretended network and scheduler.
 - `nasm` must be on the PATH for the Linux build. Without it openh264 builds without its fast code and says nothing.

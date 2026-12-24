@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On a page, a button that looks pressed while it is clicked is no longer reported as a flicker. `kine show` says `looked pressed for 60 ms`, and the timeline lists it in `presses`. If the page itself changes the button for a moment, that is still a flicker.
+
 ## 0.3.0 (2026-12-24)
 
 - **Check an action with one command.** `kine check --browser ADDRESS -- agent-browser click "#options"` waits until it records, runs the command, waits until the page is quiet and says whether anything flickered. `--repeat 5` does it five times, for what happens only sometimes.

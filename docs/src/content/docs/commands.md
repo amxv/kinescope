@@ -70,6 +70,7 @@ Prints what happened, in the order of time:
 |---|---|
 | `changed for 0.32s, 3 frames, 944x720 at 160,0` | The screen kept changing from here on for 0.32 seconds, in this part of it |
 | `FLICKER for 40 ms, 288x320 at 768,64` | This part changed and was exactly as before 40 ms later |
+| `looked pressed for 60 ms, button "Save"` | A button on a page showed its pressed look during a click. That is not a flicker. |
 | `moved for 2.10s, which can hide a flicker, 1280x720 at 0,0` | So much moved here that a flicker could have gone unseen |
 | `the command started`, `the command was done` | The command that `kine check` ran |
 | `settled, stills/000.873.png` | The screen was quiet, and this is what it showed |

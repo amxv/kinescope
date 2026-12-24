@@ -245,6 +245,18 @@ pub fn clicked(pages: &[Snapshot], at: f64, x: f64, y: f64) -> Option<String> {
     page.at_point(x, y).map(Element::to_string)
 }
 
+/// Whether this area is the thing at a point that was pressed, or a part of it.
+pub fn is_pressed(pages: &[Snapshot], at: f64, x: f64, y: f64, area: Rect) -> bool {
+    let within =
+        |start: usize, length: usize, v: f64| (start as f64..(start + length) as f64).contains(&v);
+    if within(area.x, area.w, x) && within(area.y, area.h, y) {
+        return true;
+    }
+    let page = pages.iter().rfind(|p| p.at <= at).or(pages.first());
+    page.and_then(|p| p.at_point(x, y))
+        .is_some_and(|e| tiles(e.area).common(area) == Some(area))
+}
+
 fn weight(e: &Element) -> u8 {
     match (e.role.is_empty(), e.name.is_empty()) {
         (false, false) => 3,

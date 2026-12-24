@@ -12,6 +12,7 @@ A part of the screen that changes and is back within 150 milliseconds, exactly a
 Many things change quickly and are no bug. kine leaves these out:
 
 - **Things that move.** What slides, jumps or scrolls can look the same for a moment, but its surroundings show that it moved.
+- **The pressed look of what is clicked**, on a recorded page. If the page itself changes a button and changes it back, it still counts.
 - **What nobody can see.** Browsers round some colours differently from one frame to the next.
 - **Small gaps between words that slide past**, as when a sidebar opens. They are counted like the animations below.
 - **Constant small animations**, such as drifting dots. They are counted, and `kine show` says how many there were. Something larger, stronger or in another part of the screen is still reported.

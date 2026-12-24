@@ -35,8 +35,9 @@ A test program drew flashes at known times, and kine had to find them. A false a
 |---|---|---|---|
 | Linux, nothing else moves | 4 to 100 ms | 240 of 240 | 0 |
 | Linux, touching streaming text | 17 to 100 ms | 160 of 160 | 0 |
-| Linux, over 90 drifting dots | 17 to 100 ms | 160 of 160 | 7 |
+| Linux, over 90 drifting dots | 17 to 100 ms | 160 of 160 | 3 |
 | Linux, scrolling at four speeds | no flashes | | 0 |
+| Linux, words sliding at three speeds, 20 frames a second | no flashes | | 0 |
 | Mac in normal use, two displays | 33 to 100 ms | 180 of 180 | not known |
 | Mac in normal use, two displays | 17 ms | 57 of 60 | not known |
 
@@ -46,7 +47,7 @@ In a headless Chrome on Linux, on a page of 1280 by 720 with a menu that flashed
 |---|---|---|---|
 | Nothing else moves | 17 to 100 ms | 120 of 120 | 0 |
 | Beside a spinner | 17 to 100 ms | 120 of 120 | 0 |
-| While the page scrolls | 17 to 100 ms | 120 of 120 | 1 |
+| While the page scrolls | 17 to 100 ms | 120 of 120 | 0 |
 | In front of a background that changes as a whole | 17 to 100 ms | 0 of 120 | 0 |
 
 For all flashes that it missed, kine said that it can't tell.

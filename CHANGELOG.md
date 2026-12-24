@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-24)
 
 - **Check an action with one command.** `kine check --browser ADDRESS -- agent-browser click "#options"` waits until it records, runs the command, waits until the page is quiet and says whether anything flickered. `--repeat 5` does it five times, for what happens only sometimes.
 - **kine says when it can't tell.** Where a large part of the screen moves for half a second or longer, a flicker can go unseen. The timeline lists such stretches as `unclear`, and `kine assert --no-flicker` ends with status 4 instead of 0. A recording that ended early does the same, and says why in `ended_early`.

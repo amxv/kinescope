@@ -37,6 +37,7 @@ A test program drew flashes at known times, and kine had to find them. A false a
 | Linux, touching streaming text | 17 to 100 ms | 160 of 160 | 0 |
 | Linux, over 90 drifting dots | 17 to 100 ms | 160 of 160 | 3 |
 | Linux, scrolling at four speeds | no flashes | | 0 |
+| Linux, text pushed on as with a trackpad, at four speeds | no flashes | | 0 |
 | Linux, words sliding at three speeds, 20 frames a second | no flashes | | 0 |
 | Mac in normal use, two displays | 33 to 100 ms | 180 of 180 | not known |
 | Mac in normal use, two displays | 17 ms | 57 of 60 | not known |

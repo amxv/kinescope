@@ -4,6 +4,7 @@ mod canvas;
 mod clip;
 mod picture;
 mod pointer;
+mod scroll;
 #[cfg_attr(target_os = "macos", path = "macos/mod.rs")]
 #[cfg_attr(not(target_os = "macos"), path = "linux/mod.rs")]
 mod system;

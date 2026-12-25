@@ -32,7 +32,7 @@ Score only some scenes, and list what was reported wrongly, after a build:
 boatparty run --sh 'cargo build --release --bins --examples && xvfb-run -a -s "-screen 0 1280x800x24" python3 bench/accuracy.py busy scroll --list'
 ```
 
-Scenes are `flash`, `busy`, `stars`, `caret`, `move`, `slide`, `scroll` and `full`, drawn by `examples/pattern.rs`.
+Scenes are `flash`, `busy`, `stars`, `caret`, `move`, `slide`, `scroll`, `text` and `full`, drawn by `examples/pattern.rs`.
 
 Score recordings of a page, in a headless Chrome that is on the `PATH` or in `CHROME`:
 
@@ -85,6 +85,7 @@ The screen on the home page (`docs/src/landing/`) is a real little app with a re
 - `src/clip.rs`: `timeline.json`, which every recorder writes, and `notes.json`, which an app that starts kine may add.
 - `src/canvas.rs`: the last picture, and which tiles of a new one differ from it.
 - `src/analyze.rs`: decides what happened. The only definition of an activity and of a flicker.
+- `src/scroll.rs`: finds what scrolled, by the same rows of pixels further up or down.
 - `src/pointer.rs`: when the pointer moved, and so what can be a mere reaction to it.
 - `src/update.rs`: `upgrade` and `auto-update`. `docs/public/install.sh` does the installing, for both the first time and an upgrade. The site serves it, and every release carries its own copy.
 - `src/picture.rs`: PNG files and contact sheets.

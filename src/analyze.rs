@@ -1,4 +1,5 @@
 //! Turns changed tiles into what an agent asks about: when things moved, where, and what flashed.
+use crate::scroll::{Rows, scrolls};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -117,6 +118,7 @@ pub struct Change {
     pub amount: f32,
     /// The largest difference of one of its bytes.
     pub most: u8,
+    pub rows: Rows,
 }
 
 /// A state that a tile left.
@@ -127,6 +129,8 @@ struct Left {
     frame: u32,
     amount: f32,
     most: u8,
+    /// How far what is here had scrolled by then.
+    scrolled: isize,
 }
 
 /// How a tile that changed relates to its own past.
@@ -136,7 +140,7 @@ enum Return {
     New,
     /// It is back to what it left at this time, in this frame.
     Quick(f64, u32),
-    /// It is back to what it left longer ago.
+    /// It is back to what it left longer ago, or looks the same although other things scrolled there.
     Late,
 }
 
@@ -155,6 +159,9 @@ pub struct Analyzer {
     width: usize,
     height: usize,
     current: Vec<u64>,
+    rows: Vec<Rows>,
+    /// How far what is at each tile has scrolled since the beginning.
+    scrolled: Vec<isize>,
     past: Vec<VecDeque<Left>>,
     frame: u32,
     /// The tiles of the newest frame. Empty between frames.
@@ -183,6 +190,8 @@ impl Analyzer {
             width,
             height,
             current,
+            rows: vec![[0; TILE]; tiles],
+            scrolled: vec![0; tiles],
             past: vec![VecDeque::new(); tiles],
             frame: 0,
             changed: vec![None; tiles],
@@ -190,6 +199,14 @@ impl Analyzer {
             activities: vec![],
             moving: vec![(f64::NEG_INFINITY, f64::NEG_INFINITY); tiles],
             unclear: vec![],
+        }
+    }
+
+    /// Takes the first picture.
+    pub fn begin(&mut self, picture: &[Change]) {
+        for c in picture {
+            self.current[c.tile] = c.after;
+            self.rows[c.tile] = c.rows;
         }
     }
 
@@ -232,8 +249,13 @@ impl Analyzer {
             }),
         }
         self.frame += 1;
+        let (moved, before) = self.scroll(changes);
         for c in changes {
             self.current[c.tile] = c.after;
+            self.rows[c.tile] = c.rows;
+            let scrolled = self.scrolled[c.tile];
+            let was = before.get(c.tile).copied().unwrap_or(scrolled);
+            let moved = moved.get(c.tile).is_some_and(|m| *m);
             let past = &mut self.past[c.tile];
             self.changed[c.tile] = Some(
                 match past
@@ -241,6 +263,8 @@ impl Analyzer {
                     .rev()
                     .find(|l| l.hash == c.after && at - l.at <= FLICKER_SECONDS)
                 {
+                    // Another gap between lines. After a jump there and back it is the same one.
+                    Some(l) if moved && l.scrolled != scrolled => Return::Late,
                     Some(l) => Return::Quick(l.at, l.frame),
                     None if past.iter().any(|l| l.hash == c.after) => Return::Late,
                     None => Return::New,
@@ -255,6 +279,7 @@ impl Analyzer {
                 frame: self.frame,
                 amount: c.amount,
                 most: c.most,
+                scrolled: was,
             });
         }
         let new = changes.len() > SMALL
@@ -274,6 +299,26 @@ impl Analyzer {
         }
         self.watch_movement(at, changes);
         new
+    }
+
+    /// Notes how far things scrolled. Returns which tiles show nothing but what moved there, and
+    /// how far each had scrolled before. Empty if nothing scrolled.
+    fn scroll(&mut self, changes: &[Change]) -> (Vec<bool>, Vec<isize>) {
+        let found = scrolls(&self.rows, self.columns, self.height, changes);
+        if found.is_empty() {
+            return (vec![], vec![]);
+        }
+        let mut moved = vec![false; self.current.len()];
+        let before = self.scrolled.clone();
+        for s in found {
+            s.moved.iter().for_each(|t| moved[*t] = true);
+            for row in s.area.y / TILE..(s.area.y + s.area.h).div_ceil(TILE) {
+                let first = row * self.columns;
+                let tiles = first + s.area.x / TILE..first + (s.area.x + s.area.w).div_ceil(TILE);
+                self.scrolled[tiles].iter_mut().for_each(|by| *by += s.by);
+            }
+        }
+        (moved, before)
     }
 
     /// Whether many other tiles in the same rows or columns, or on the whole screen, changed in
@@ -569,6 +614,7 @@ mod tests {
                     after,
                     amount: 9.0,
                     most: 9,
+                    rows: [0; TILE],
                 })
                 .collect();
             a.push(*at, &changes);
@@ -659,6 +705,7 @@ mod tests {
                         after: look,
                         amount,
                         most: amount as u8,
+                        rows: [0; TILE],
                     }],
                 );
                 a.push(
@@ -669,6 +716,7 @@ mod tests {
                         after: 0,
                         amount,
                         most: amount as u8,
+                        rows: [0; TILE],
                     }],
                 );
             };
@@ -695,6 +743,7 @@ mod tests {
                     after: look(on),
                     amount,
                     most: amount as u8,
+                    rows: [0; TILE],
                 })
                 .collect();
             a.push(at, &changes);
@@ -751,6 +800,7 @@ mod tests {
                         after,
                         amount: 9.0,
                         most: 9,
+                        rows: [0; TILE],
                     }
                 })
                 .filter(|c| c.before != c.after)
@@ -773,6 +823,7 @@ mod tests {
                     after: i + 1,
                     amount: 9.0,
                     most: 9,
+                    rows: [0; TILE],
                 })
                 .collect();
             a.push(1.0 + i as f64 * 0.05, &changes);
@@ -811,6 +862,7 @@ mod tests {
                     after: after as u64,
                     amount: 9.0,
                     most: 90,
+                    rows: [0; TILE],
                 })
                 .filter(|c| c.before != c.after)
                 .collect();
@@ -839,6 +891,7 @@ mod tests {
                     after,
                     amount,
                     most,
+                    rows: [0; TILE],
                 };
                 a.push(at, &[change]);
             }
@@ -864,6 +917,7 @@ mod tests {
                     after,
                     amount: 9.0,
                     most: 90,
+                    rows: [0; TILE],
                 };
                 a.push(1.0 + i as f64 * 0.6, &[change])
             })
@@ -882,6 +936,7 @@ mod tests {
                 after: 9,
                 amount: 9.0,
                 most: 9,
+                rows: [0; TILE],
             }],
         );
         for i in 1..5 {
@@ -895,6 +950,7 @@ mod tests {
                         after: 0,
                         amount: 9.0,
                         most: 9,
+                        rows: [0; TILE],
                     },
                     Change {
                         tile: i * 2,
@@ -902,6 +958,7 @@ mod tests {
                         after: 9,
                         amount: 9.0,
                         most: 9,
+                        rows: [0; TILE],
                     },
                 ],
             );
@@ -921,6 +978,7 @@ mod tests {
                 after: 9,
                 amount: 9.0,
                 most: 9,
+                rows: [0; TILE],
             }],
         );
         for i in 1..9 {
@@ -934,6 +992,7 @@ mod tests {
                         after: 0,
                         amount: 9.0,
                         most: 9,
+                        rows: [0; TILE],
                     },
                     Change {
                         tile: i,
@@ -941,6 +1000,7 @@ mod tests {
                         after: 9,
                         amount: 9.0,
                         most: 9,
+                        rows: [0; TILE],
                     },
                 ],
             );

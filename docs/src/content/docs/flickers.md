@@ -11,7 +11,7 @@ A part of the screen that changes and is back within 150 milliseconds, exactly a
 
 Many things change quickly and are no bug. kine leaves these out:
 
-- **Things that move.** What slides, jumps or scrolls can look the same for a moment, but its surroundings show that it moved.
+- **Things that move.** What slides, jumps or scrolls can look the same for a moment, but its surroundings show that it moved. kine recognizes scrolling up and down by the picture itself. If a page jumps for a moment and jumps back, that is a flicker.
 - **The pressed look of what is clicked**, on a recorded page. If the page itself changes a button and changes it back, it still counts.
 - **What nobody can see.** Browsers round some colours differently from one frame to the next, and the soft glow around a window never stands quite still. kine ignores differences of up to 4 of the 255 levels of a colour.
 - **Small gaps between words that slide past**, as when a sidebar opens. They are counted like the animations below.

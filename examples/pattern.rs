@@ -1,5 +1,5 @@
 //! Draws known events on $DISPLAY and prints them, as the truth to test kine against.
-//! pattern flash COUNT MS | busy COUNT MS | stars COUNT MS | scroll SECONDS STEP | move SECONDS STEP | slide SECONDS STEP | caret SECONDS | full SECONDS
+//! pattern flash COUNT MS | busy COUNT MS | stars COUNT MS | scroll SECONDS STEP | text SECONDS STEP | move SECONDS STEP | slide SECONDS STEP | caret SECONDS | full SECONDS
 #![cfg(not(target_os = "macos"))]
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use x11rb::connection::Connection;
@@ -210,6 +210,53 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::thread::sleep(frame);
             }
         }
+        // Paragraphs that end anywhere, scrolled in one push after the other that slows down, as with a
+        // trackpad. STEP is how far the first pictures of a push move.
+        Some("text") => {
+            let start = Instant::now();
+            let back = conn.generate_id()?;
+            conn.create_pixmap(screen.root_depth, back, win, w, h)?;
+            let (mut offset, mut pictures) = (0.0, 0);
+            while start.elapsed().as_secs_f64() < number(1, 5.0) {
+                offset += number(2, 60.0) * 0.93f64.powi(pictures % 60);
+                pictures += 1;
+                let top = offset as i32;
+                let all = Rectangle {
+                    x: 0,
+                    y: 0,
+                    width: w,
+                    height: h,
+                };
+                conn.change_gc(gc, &ChangeGCAux::new().foreground(0xffffff))?;
+                conn.poly_fill_rectangle(back, gc, &[all])?;
+                conn.change_gc(gc, &ChangeGCAux::new().foreground(0x303030))?;
+                let letters: Vec<Rectangle> = (top / 32..top / 32 + i32::from(h) / 32 + 2)
+                    .flat_map(|line| {
+                        let length =
+                            [150, 154, 80, 0, 152, 40, 0, 110, 0, 153, 149][line as usize % 11];
+                        (0..length).map(move |i| (line, i))
+                    })
+                    .map(|(line, i)| {
+                        (
+                            line,
+                            i,
+                            (line as u32 * 977 + i as u32).wrapping_mul(0x9e37_79b1),
+                        )
+                    })
+                    .filter(|(.., any)| any >> 29 > 0)
+                    .map(|(line, i, any)| Rectangle {
+                        x: (30 + i * 8) as i16,
+                        y: (line * 32 - top + (any >> 24 & 7) as i32) as i16,
+                        width: (2 + (any >> 20 & 3)) as u16,
+                        height: (3 + (any >> 16 & 7)) as u16,
+                    })
+                    .collect();
+                conn.poly_fill_rectangle(back, gc, &letters)?;
+                conn.copy_area(back, win, gc, 0, 0, 0, 0, w, h)?;
+                conn.sync()?;
+                std::thread::sleep(frame);
+            }
+        }
         // Three lines of words slide along, 20 times a second, as when a sidebar opens slowly.
         Some("slide") => {
             let (start, step) = (Instant::now(), number(2, 30.0) as i32);
@@ -305,7 +352,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::thread::sleep(frame.saturating_sub(begin.elapsed()));
             }
         }
-        _ => return Err("pattern flash|busy|stars|scroll|move|caret|full".into()),
+        _ => return Err("pattern flash|busy|stars|scroll|text|move|caret|full".into()),
     }
     Ok(())
 }

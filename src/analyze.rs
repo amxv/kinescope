@@ -8,10 +8,9 @@ const FLICKER_SECONDS: f64 = 0.15;
 /// How many past states of a tile are remembered. More than a tile can have within
 /// `FLICKER_SECONDS` at 120 frames per second, or the start of an event is forgotten.
 const PAST: usize = 20;
-/// Browsers round colours differently from one frame to the next. Nobody sees a tile whose bytes
-/// all differ by at most this much, and by less than `FAINT_AMOUNT` on average.
-const FAINT_MOST: u8 = 4;
-const FAINT_AMOUNT: f32 = 0.1;
+/// Nobody sees a tile change whose bytes all differ by at most this much. Browsers round colours
+/// differently from one frame to the next, and a soft glow around a window never stands still.
+const FAINT: u8 = 4;
 /// The most tiles of something small, such as a caret or a word.
 const SMALL: usize = 4;
 /// Something small that flashes is a gap between things that slide past if so many other tiles in
@@ -284,7 +283,7 @@ impl Analyzer {
         let (x0, x1) = (area.x / TILE, (area.x + area.w).div_ceil(TILE));
         let (y0, y1) = (area.y / TILE, (area.y + area.h).div_ceil(TILE));
         let changed = |t: usize, frames: &std::ops::RangeInclusive<u32>| {
-            let seen = |l: &&Left| l.amount >= FAINT_AMOUNT || l.most > FAINT_MOST;
+            let seen = |l: &&Left| l.most > FAINT;
             self.past[t]
                 .iter()
                 .filter(seen)
@@ -467,7 +466,7 @@ impl Analyzer {
                 .filter(|l| l.frame >= first.0)
                 .map(|l| l.most)
         };
-        if strength < FAINT_AMOUNT && group.iter().all(|&t| most(t).all(|m| m <= FAINT_MOST)) {
+        if group.iter().all(|&t| most(t).all(|m| m <= FAINT)) {
             return;
         }
         let slid = group.len() <= SMALL && self.slides(area, first.0..=last);
@@ -845,9 +844,11 @@ mod tests {
             }
             a.finish().flickers.len()
         };
+        // A few rounded colours, and the glow around a window.
         assert_eq!(flash(0.005, 3), 0);
+        assert_eq!(flash(2.0, 4), 0);
         // A pale area, and a small dot.
-        assert_eq!(flash(2.0, 3), 1);
+        assert_eq!(flash(2.0, 5), 1);
         assert_eq!(flash(0.05, 60), 1);
     }
 

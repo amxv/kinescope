@@ -13,7 +13,7 @@ Many things change quickly and are no bug. kine leaves these out:
 
 - **Things that move.** What slides, jumps or scrolls can look the same for a moment, but its surroundings show that it moved.
 - **The pressed look of what is clicked**, on a recorded page. If the page itself changes a button and changes it back, it still counts.
-- **What nobody can see.** Browsers round some colours differently from one frame to the next.
+- **What nobody can see.** Browsers round some colours differently from one frame to the next, and the soft glow around a window never stands quite still. kine ignores differences of up to 4 of the 255 levels of a colour.
 - **Small gaps between words that slide past**, as when a sidebar opens. They are counted like the animations below.
 - **Constant small animations**, such as drifting dots. They are counted, and `kine show` says how many there were. Something larger, stronger or in another part of the screen is still reported.
 
@@ -46,6 +46,14 @@ can't tell from 0.350s to 3.050s: movement can hide a flicker, div#background
 ```
 
 The exit status is 4. Turn that movement off and record again, or look at frames from that time. A flicker that kine did find still counts, with status 3.
+
+The same goes for something that shows for a moment while the pointer moves. Rows and buttons light up as the pointer passes over them, and that looks like a flicker:
+
+```text
+can't tell at 1.250s: something showed for 50 ms while the pointer moved, menuitem "Copy"
+```
+
+Leave the pointer still and record again. What shows after a click, or while the pointer rests, counts as a flicker as before.
 
 ## Slow changes
 

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Builds the release archives on the Linux sandbox: one for each system, with a checksum.
-# Needs the macOS SDK, see build-macos.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -3,6 +3,7 @@
 mod clicks;
 mod film;
 mod guard;
+mod mouse;
 mod movie;
 mod stream;
 
@@ -12,7 +13,6 @@ use crate::clip::{Click, Filmed, Options, Recorded, Shown, unix_time};
 use crate::pointer::Pointer;
 use anyhow::{Context, Result, anyhow, bail};
 use objc2_core_foundation::{CGPoint, CGRect};
-use objc2_core_graphics::CGEventType;
 use objc2_core_media::CMClock;
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
@@ -94,6 +94,7 @@ pub fn record(
     }));
     let mut movie: Option<movie::Movie> = None;
     let clicks_from = clicks::watch(sender.clone());
+    let pointer_from = mouse::follow(sender.clone());
     let stream = Stream::start(first, options, sender)?;
 
     // Stills are compressed beside the recording, which must keep up with the screen.
@@ -193,6 +194,8 @@ pub fn record(
             Message::Failed(why) => break Some(why),
             Message::Click { host, x, y, right } => {
                 if state.is_some() && host >= start && display.contains(CGPoint::new(x, y)) {
+                    // A press by a program can be too short to be seen otherwise.
+                    pointer.pressed(host - start);
                     let now = shown[shown.len() - 1];
                     clicks.push(Click {
                         at: host - start,
@@ -201,6 +204,15 @@ pub fn record(
                         right,
                         on: None,
                     });
+                }
+            }
+            Message::Pointer { host, at, pressed } => {
+                if state.is_some() && host >= start && display.contains(at) {
+                    if pressed {
+                        pointer.pressed(host - start);
+                    } else {
+                        pointer.moved(host - start);
+                    }
                 }
             }
             Message::Audio(kind, sample) => {
@@ -286,11 +298,6 @@ pub fn record(
                 if let Err(why) = seen {
                     break Some(why.to_string());
                 }
-                if stream::pointer().is_some_and(|p| display.contains(p)) {
-                    let now = host_now() - start;
-                    pointer.moved(now - stream::seconds_since(CGEventType::MouseMoved));
-                    pointer.pressed(now - stream::seconds_since(CGEventType::LeftMouseDown));
-                }
                 if !changes.is_empty() {
                     changed_at = seconds(&sample) - start;
                     let new = analyzer.push(changed_at, &changes);
@@ -309,6 +316,7 @@ pub fn record(
     let end = host_now();
     stream.stop();
     clicks_from.stop();
+    pointer_from.stop();
     let stills = saving.finish()?;
     let Some((_, analyzer)) = state else {
         bail!(

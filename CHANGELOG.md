@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Rows and buttons that light up as the pointer passes are no longer reported as flickers.** They are listed on their own, as `hovers` in the timeline. Because a flicker could look the same, `kine assert --no-flicker` ends with status 4 for them.
+- Differences of up to 4 of the 255 levels of a colour are ignored everywhere. The soft glow around some windows was reported as dozens of flickers that nobody could see.
+
 ## 0.3.2 (2026-12-24)
 
 - A pressed button is no longer reported as a flicker in a browser that is slow to draw either, as at the first click after it opened.

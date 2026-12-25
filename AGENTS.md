@@ -17,7 +17,7 @@ Linux also needs a C++ compiler, `nasm` and Xvfb: `sudo apt install build-essent
 
 ### On the maintainer's machines
 
-Compile on the [boatparty](https://github.com/amxv/boatparty) sandbox, never on the Mac. `boatparty.toml` installs what the sandbox needs.
+Never compile on the Mac. In a cloud session, compile and test right there, with the commands above. Otherwise use the [boatparty](https://github.com/amxv/boatparty) sandbox. `boatparty.toml` installs what the sandbox needs.
 
 ```sh
 boatparty run check
@@ -51,10 +51,10 @@ Then put the numbers into `docs/src/data/measurements.ts`, from which the home p
 ### Mac binary
 
 ```sh
-scripts/send-macos-sdk.sh        # on the Mac, once per sandbox
-boatparty run mac
-mkdir -p target/mac && boatparty fetch target/aarch64-apple-darwin/release/kine target/mac/
+just build-macos                 # on Linux, needs clang and llvm: target/aarch64-apple-darwin/release/kine
 ```
+
+It takes nothing from Apple. `scripts/macos-symbols.txt` lists what kine uses of macOS, and the linker names whatever is missing there.
 
 ### Try it in steno
 
@@ -85,17 +85,18 @@ The screen on the home page (`docs/src/landing/`) is a real little app with a re
 - `src/clip.rs`: `timeline.json`, which every recorder writes, and `notes.json`, which an app that starts kine may add.
 - `src/canvas.rs`: the last picture, and which tiles of a new one differ from it.
 - `src/analyze.rs`: decides what happened. The only definition of an activity and of a flicker.
+- `src/pointer.rs`: when the pointer moved, and so what can be a mere reaction to it.
 - `src/update.rs`: `upgrade` and `auto-update`. `docs/public/install.sh` does the installing, for both the first time and an upgrade. The site serves it, and every release carries its own copy.
 - `src/picture.rs`: PNG files and contact sheets.
 - `docs/src/content/docs/`: the documentation, with the clip format in `clip-format.md` and every option in `commands.md`.
 - `skills/kinescope/`: what we teach agents that use kine. It is in every release.
 - `src/browser/`: records a page through the browser's debugging connection. `socket.rs` is that connection, `page.rs` the text of a page and the names of places, `clicks.js` what listens for clicks on the page. `Film` in each system folder writes its video.
 - `src/linux/`: X11 damage reports and shared memory, openh264 in software, and our own MP4 writer.
-- `src/macos/`: ScreenCaptureKit and AVFoundation. `stream.rs` receives frames and sound, `movie.rs` writes and reads the video, `clicks.rs` listens for clicks and `guard.rs` decides who may record.
+- `src/macos/`: ScreenCaptureKit and AVFoundation. `stream.rs` receives frames and sound, `movie.rs` writes and reads the video, `clicks.rs` listens for clicks, `mouse.rs` follows the pointer and `guard.rs` decides who may record.
 
 ## Contracts
 
-- A quiet screen costs nothing. Wait for the system to report a change and never poll the picture.
+- A quiet screen costs next to nothing. Wait for the system to report a change and never poll the picture. Only the pointer's place on a Mac is asked for all the time.
 - `ready` is printed once the first frame is in. What happens after it is in the clip.
 - `clip-format.md` in the docs describes every field. Raise `version` in the timeline only when a field goes away or changes its meaning.
 - steno reads `timeline.json`, the `ready` and `complete` events and the arguments in its `ScreenRecorder.swift`. Change them together.
@@ -113,6 +114,7 @@ Run `accuracy` and `bench/browser.py` before and after, and put both in your rep
 
 - A frame shows a pressed button although nothing is wrong. `clicks.js` therefore reports until when a press could be seen, which in a busy browser is long after the release, and whether the page itself changed the element. `bench/click.py` presses for a given time.
 - Pictures from a browser can arrive out of order. `Page.screencastFrame` has the time of each, go by that.
+- macOS tells how long ago the pointer last moved, but learns it seconds late. `mouse.rs` therefore asks where it is.
 - Never run `auto-update on` to test it: it registers a job with the system. `tests/update.rs` does it with a pretended network and scheduler.
 - `nasm` must be on the PATH for the Linux build. Without it openh264 builds without its fast code and says nothing.
 - A Mac test needs an app with permission to record. Test recordings hold whatever is on the user's screen: work with positions and times, don't open the pictures unless the user agrees, and delete them afterwards.

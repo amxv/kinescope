@@ -33,7 +33,7 @@ accuracy *args:
 licenses:
     python3 scripts/licenses.py
 
-# Cross-compile a macOS binary for testing on a Mac. See the script for its setup.
+# Cross-compile a macOS binary on Linux.
 build-macos *args:
     scripts/build-macos.sh "$@"
 

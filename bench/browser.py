@@ -15,7 +15,7 @@ truth, go = queue.Queue(), threading.Event()
 
 PAGE = """<!doctype html><title>Notes</title><meta charset=utf-8>
 <style>body{margin:0;font:14px sans-serif;height:4000px;background:#fff}#spin{position:fixed;left:900px;top:60px;width:40px;height:40px;background:#c33}
-#full{position:fixed;inset:0}.menu{position:fixed;left:320px;top:120px;width:240px;height:180px;background:#dde;padding:0}.off{visibility:hidden}</style>
+#full{position:fixed;inset:0}.menu{position:fixed;left:320px;top:120px;width:240px;height:180px;background:#dde;padding:0}.off{visibility:hidden}[role=menuitem]:hover{background:#99c}</style>
 <div id=text></div><div id=full hidden></div><div id=spin hidden></div>
 <button id=options style="position:fixed;left:320px;top:60px;width:120px;height:40px">Options</button>
 <div class="menu card" role=menu aria-label=Options><div role=menuitem>Copy</div><div role=menuitem>Delete</div></div>
@@ -106,8 +106,12 @@ try:
         start = [sys.executable, "-c", f"import urllib.request as r; r.urlopen('http://127.0.0.1:{site.server_port}/start')"]
         # A button that only looks pressed is no flicker, one that is gone for a moment is.
         press = [sys.executable, root / "bench/click.py", port, "PAGE", "380", "80", "60"]
-        for scene, count, command, status, presses in (("quiet", 1, start, 3, 0), ("full", 4, start, 4, 0), ("still", 0, start, 4, 0), ("still", 0, ["false"], 1, 0),
-                                                       ("still", 0, press, 0, 1), ("gone", 0, press, 3, 0)):
+        # What lights up as the pointer passes can be either.
+        by = [sys.executable, root / "bench/click.py", port, "PAGE", "380", "128", "60", "pass"]
+        for scene, count, command, status, presses, hovers in (
+            ("quiet", 1, start, 3, 0, 0), ("full", 4, start, 4, 0, 0), ("still", 0, start, 4, 0, 0), ("still", 0, ["false"], 1, 0, 0),
+            ("still", 0, press, 0, 1, 0), ("gone", 0, press, 3, 0, 0), ("still", 0, by, 4, 0, 1),
+        ):
             go.clear()
             tab = json.load(urllib.request.urlopen(urllib.request.Request(
                 f"http://127.0.0.1:{port}/json/new?http://127.0.0.1:{site.server_port}/?{scene},50,{count}", method="PUT")))
@@ -116,7 +120,8 @@ try:
             done = subprocess.run([kine, "check", "--browser", port, "--page", f"?{scene},50", clip, "--", *(tab["id"] if c == "PAGE" else c for c in command)],
                                   capture_output=True, text=True)
             assert done.returncode == status, (scene, command, done)
-            assert len(json.loads((clip / "timeline.json").read_text()).get("presses", [])) == presses, (scene, command, done)
+            t = json.loads((clip / "timeline.json").read_text())
+            assert (len(t.get("presses", [])), len(t.get("hovers", []))) == (presses, hovers), (scene, command, done)
             urllib.request.urlopen(f"http://127.0.0.1:{port}/json/close/{tab['id']}")
         print("recording a page works")
         sys.exit()

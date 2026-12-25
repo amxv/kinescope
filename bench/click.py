@@ -1,6 +1,7 @@
 """Presses the mouse on a page for some time, as a person or a tool does.
+With `pass`, the pointer only comes by for that time.
 
-    python3 bench/click.py PORT PAGE_ID X Y MILLISECONDS
+    python3 bench/click.py PORT PAGE_ID X Y MILLISECONDS [pass]
 """
 import base64, json, os, socket, struct, sys, time
 
@@ -13,7 +14,7 @@ while answers.readline().strip():
     pass
 
 
-def mouse(kind, **more):
+def mouse(kind, x=x, y=y, **more):
     """Returns once the page has handled it."""
     data = json.dumps({"id": 1, "method": "Input.dispatchMouseEvent", "params": {"type": kind, "x": x, "y": y, **more}}).encode()
     # Masked with zeros, which leaves it as it is.
@@ -23,6 +24,10 @@ def mouse(kind, **more):
 
 
 mouse("mouseMoved")
+if "pass" in sys.argv:
+    time.sleep(ms / 1000)
+    mouse("mouseMoved", x=1, y=1)
+    sys.exit()
 time.sleep(0.1)
 mouse("mousePressed", button="left", clickCount=1)
 time.sleep(ms / 1000)

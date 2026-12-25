@@ -1,31 +1,23 @@
 #!/usr/bin/env bash
-# Cross-compiles a macOS binary on the Linux sandbox for testing on a Mac.
+# Cross-compiles a macOS binary on Linux.
 #
 # usage: build-macos.sh [aarch64-apple-darwin|x86_64-apple-darwin] [CARGO ARGS...]
 #
-# Linking needs the framework stubs of Apple's SDK: run
-# scripts/send-macos-sdk.sh on the Mac once per sandbox. clang links as it does
-# on a Mac, with the Rust toolchain's own lld, which signs ARM binaries ad hoc.
+# Needs clang and llvm-ar, but nothing from Apple: a linker only has to know which
+# system library has which symbol, and macos-symbols.txt says that. clang links as it
+# does on a Mac, with the Rust toolchain's own lld, which signs ARM binaries ad hoc.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 target="${1:-aarch64-apple-darwin}"
 shift || true
-archive="$HOME/.kinescope-build/macos-sdk.tar.xz"
-if [[ ! -f "$archive" ]]; then
-  echo "This sandbox has no macOS SDK. On the Mac, run scripts/send-macos-sdk.sh." >&2
-  exit 3
-fi
-
-# Unpacked outside the home: thousands of small files slow every restore.
-work=/tmp/kinescope-macos
-if [[ ! -f "$work/sdk/SDKSettings.json" || "$archive" -nt "$work/sdk" ]]; then
-  rm -rf "$work"
-  mkdir -p "$work/sdk" "$work/bin"
-  tar -xJf "$archive" -C "$work/sdk"
-  touch "$work/sdk"
-fi
+arch="${target%%-*}"
+arch="${arch/aarch64/arm64}"
+work="$PWD/target/macos"
+rm -rf "$work"
+mkdir -p "$work/bin"
 export SDKROOT="$work/sdk"
+python3 scripts/macos-stubs.py "$SDKROOT" "$arch"
 
 # Build scripts call clang and ar as they are on a Mac.
 printf '#!/bin/sh\nexec /usr/bin/clang -target "%s" -isysroot "%s" "$@"\n' \

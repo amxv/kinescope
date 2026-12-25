@@ -32,6 +32,9 @@ pub struct Timeline {
     /// What looked pressed for a moment while it was clicked on a page, and is not a flicker.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presses: Vec<Flicker>,
+    /// What showed for a moment while the pointer moved, and is probably no flicker.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hovers: Vec<Flicker>,
     /// Small flickers left out of `flickers` because they belong to a constant animation or to
     /// something that slides.
     pub animated: usize,
@@ -227,6 +230,7 @@ pub struct Recorded {
     pub width: usize,
     pub height: usize,
     pub filmed: Filmed,
+    pub pointer: crate::pointer::Pointer,
     pub clicks: Vec<Click>,
     pub visits: Vec<Visit>,
     pub ended_early: Option<String>,

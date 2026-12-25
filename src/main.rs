@@ -3,6 +3,7 @@ mod browser;
 mod canvas;
 mod clip;
 mod picture;
+mod pointer;
 #[cfg_attr(target_os = "macos", path = "macos/mod.rs")]
 #[cfg_attr(not(target_os = "macos"), path = "linux/mod.rs")]
 mod system;
@@ -315,6 +316,10 @@ fn film(
             serde_json::to_vec_pretty(&pages.list())?,
         )?;
     }
+    let (hovers, flickers) = found
+        .flickers
+        .into_iter()
+        .partition(|f| recorded.pointer.passed(f));
     Ok(Timeline {
         version: 1,
         started_at: recorded.started_at,
@@ -329,8 +334,9 @@ fn film(
         audio: options.audio,
         cpu_seconds: cpu_seconds(),
         activities: found.activities,
-        flickers: found.flickers,
+        flickers,
         presses,
+        hovers,
         animated: found.animated,
         unclear: found.unclear,
         ended_early: recorded.ended_early,
@@ -570,6 +576,16 @@ fn print(clip: &Path, t: &Timeline) -> Result<()> {
             ),
         ));
     }
+    for h in &t.hovers {
+        lines.push((
+            h.at,
+            format!(
+                "showed for {:.0} ms while the pointer moved, {}",
+                h.seconds * 1000.0,
+                named(&h.on, &h.area)
+            ),
+        ));
+    }
     for u in &t.unclear {
         lines.push((
             u.start,
@@ -707,6 +723,14 @@ impl Verdict {
                     u.start,
                     u.end,
                     on(&u.on)
+                )
+            }));
+            unclear.extend(t.hovers.iter().map(|h| {
+                let ms = h.seconds * 1000.0;
+                format!(
+                    "can't tell at {:.3}s: something showed for {ms:.0} ms while the pointer moved{}",
+                    h.at,
+                    on(&h.on)
                 )
             }));
         }

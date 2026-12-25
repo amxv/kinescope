@@ -117,10 +117,11 @@ pub fn record(
         },
         |message| film.send(message),
     );
-    let (analyzer, seconds) = captured?;
+    let (analyzer, pointer, seconds) = captured?;
     let filmed = film.finish(seconds)?;
     Ok(Recorded {
         analyzer,
+        pointer,
         started_at,
         seconds,
         scale: 1.0,

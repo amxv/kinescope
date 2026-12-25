@@ -4,6 +4,14 @@ if (window === window.top) {
   const now = () => Date.now() / 1000
   const always = { capture: true, passive: true }
   let press
+  let moved = 0
+
+  addEventListener('mousemove', e => {
+    // As often as a page is drawn, at most.
+    if (!e.isTrusted || now() < moved + 0.01) return
+    moved = now()
+    REPORT(JSON.stringify({ move: moved }))
+  }, always)
 
   addEventListener('mousedown', e => {
     if (!e.isTrusted) return

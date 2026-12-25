@@ -6,6 +6,7 @@ mod socket;
 use crate::analyze::{Analyzer, Flicker, Rect, SETTLE_SECONDS};
 use crate::canvas::{Canvas, Pixels};
 use crate::clip::{Click, Options, Page, Recorded, Visit, unix_time};
+use crate::pointer::Pointer;
 use crate::system::Film;
 use anyhow::{Context, Result, bail, ensure};
 use page::Snapshot;
@@ -304,6 +305,7 @@ pub fn record(
         pages: vec![],
         clicks: vec![],
         presses: vec![],
+        pointer: Pointer::default(),
         visits: vec![],
         scale: 1.0,
     };
@@ -471,6 +473,7 @@ struct Recording<'a> {
     pages: Vec<Snapshot>,
     clicks: Vec<Click>,
     presses: Vec<Press>,
+    pointer: Pointer,
     visits: Vec<Visit>,
     scale: f64,
 }
@@ -505,6 +508,9 @@ impl Recording<'_> {
                 if self.state.is_some() {
                     self.click(&told["click"]);
                     self.press(&told["press"]);
+                    if let Some(at) = told["move"].as_f64() {
+                        self.pointer.moved(at - self.started_at);
+                    }
                 }
             }
             "Page.frameNavigated" if params["frame"]["parentId"].is_null() => {
@@ -530,6 +536,7 @@ impl Recording<'_> {
         let [at, x, y, button]: [f64; 4] = serde_json::from_value(told.clone()).ok()?;
         let at = at - self.started_at;
         (at >= 0.0).then(|| {
+            self.pointer.pressed(at);
             self.clicks.push(Click {
                 at,
                 x: x * self.scale,
@@ -598,6 +605,7 @@ impl Recording<'_> {
         let recorded = Recorded {
             clicks: clicks.collect(),
             analyzer,
+            pointer: self.pointer,
             started_at: self.started_at,
             seconds,
             scale: self.scale,

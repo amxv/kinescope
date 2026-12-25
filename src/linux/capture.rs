@@ -2,13 +2,16 @@
 use crate::analyze::{Analyzer, Rect, SETTLE_SECONDS};
 use crate::canvas::{Canvas, Pixels, merge};
 use crate::clip::Options;
+use crate::pointer::Pointer;
 use anyhow::{Context, Result, bail};
 use std::os::fd::AsRawFd;
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
+use x11rb::protocol::Event;
 use x11rb::protocol::damage::{ConnectionExt as _, ReportLevel};
 use x11rb::protocol::shm::ConnectionExt as _;
 use x11rb::protocol::xfixes::ConnectionExt as _;
+use x11rb::protocol::xinput::{ConnectionExt as _, Device, EventMask, XIEventMask};
 use x11rb::protocol::xproto::{ImageFormat, ImageOrder};
 use x11rb::rust_connection::RustConnection;
 
@@ -121,6 +124,14 @@ impl Screen {
         let (damage, region) = (conn.generate_id()?, conn.generate_id()?);
         conn.xfixes_create_region(region, &[])?;
         conn.damage_create(damage, root, ReportLevel::NON_EMPTY)?;
+        // A server without this extension answers with an error, and then nobody knows of the pointer.
+        if conn.xinput_xi_query_version(2, 2)?.reply().is_ok() {
+            let mask = EventMask {
+                deviceid: Device::ALL_MASTER.into(),
+                mask: vec![XIEventMask::RAW_MOTION | XIEventMask::RAW_BUTTON_PRESS],
+            };
+            conn.xinput_xi_select_events(root, &[mask])?.check()?;
+        }
         conn.flush()?;
         Ok(Self {
             conn,
@@ -177,7 +188,7 @@ impl Screen {
         stop: i32,
         mut ready: impl FnMut() -> Result<()>,
         mut send: impl FnMut(Message) -> bool,
-    ) -> Result<(Analyzer, f64)> {
+    ) -> Result<(Analyzer, Pointer, f64)> {
         let full = Rect {
             x: 0,
             y: 0,
@@ -215,9 +226,15 @@ impl Screen {
         let mut unsettled = false;
         let mut stills = 0;
         let mut dirty = false;
+        let mut pointer = Pointer::default();
         loop {
-            while self.conn.poll_for_event()?.is_some() {
-                dirty = true;
+            while let Some(event) = self.conn.poll_for_event()? {
+                let at = start.elapsed().as_secs_f64();
+                match event {
+                    Event::XinputRawMotion(_) => pointer.moved(at),
+                    Event::XinputRawButtonPress(_) => pointer.pressed(at),
+                    _ => dirty = true,
+                }
             }
             let now = Instant::now();
             if end.is_some_and(|e| now >= e) || limits.quiet_by(last_new).is_some_and(|q| now >= q)
@@ -282,7 +299,7 @@ impl Screen {
                 break;
             }
         }
-        Ok((analyzer, start.elapsed().as_secs_f64()))
+        Ok((analyzer, pointer, start.elapsed().as_secs_f64()))
     }
 }
 

@@ -8,8 +8,9 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
 use objc2_core_foundation::{CFDictionary, CFRetained, CGPoint, CGRect, Type};
 use objc2_core_graphics::{
-    CGDisplayCopyDisplayMode, CGDisplayMode, CGEvent, CGPreflightScreenCaptureAccess,
-    CGRectMakeWithDictionaryRepresentation, CGRequestScreenCaptureAccess,
+    CGDisplayCopyDisplayMode, CGDisplayMode, CGEvent, CGEventSource, CGEventSourceStateID,
+    CGEventType, CGPreflightScreenCaptureAccess, CGRectMakeWithDictionaryRepresentation,
+    CGRequestScreenCaptureAccess,
 };
 use objc2_core_media::{CMSampleBuffer, CMTime};
 use objc2_foundation::{
@@ -88,6 +89,11 @@ impl Display {
 /// Where the pointer is, from the top left of the first display.
 pub fn pointer() -> Option<CGPoint> {
     CGEvent::new(None).map(|e| CGEvent::location(Some(&e)))
+}
+
+/// How long ago this last happened. Unlike listening to it, that needs no permission.
+pub fn seconds_since(event: CGEventType) -> f64 {
+    CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::CombinedSessionState, event)
 }
 
 pub fn displays() -> Result<Vec<Display>> {

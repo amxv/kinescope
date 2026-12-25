@@ -9,8 +9,10 @@ mod stream;
 use crate::analyze::{Rect, SETTLE_SECONDS};
 use crate::canvas::{Canvas, Pixels, merge};
 use crate::clip::{Click, Filmed, Options, Recorded, Shown, unix_time};
+use crate::pointer::Pointer;
 use anyhow::{Context, Result, anyhow, bail};
 use objc2_core_foundation::{CGPoint, CGRect};
+use objc2_core_graphics::CGEventType;
 use objc2_core_media::CMClock;
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
@@ -108,6 +110,7 @@ pub fn record(
     let mut unsettled = false;
     let mut stills = 0;
     let mut clicks = vec![];
+    let mut pointer = Pointer::default();
     let mut display = first;
     let mut shown = vec![fit(first, 0.0, width, height)];
     // Since when the pointer has been on another display.
@@ -283,6 +286,11 @@ pub fn record(
                 if let Err(why) = seen {
                     break Some(why.to_string());
                 }
+                if stream::pointer().is_some_and(|p| display.contains(p)) {
+                    let now = host_now() - start;
+                    pointer.moved(now - stream::seconds_since(CGEventType::MouseMoved));
+                    pointer.pressed(now - stream::seconds_since(CGEventType::LeftMouseDown));
+                }
                 if !changes.is_empty() {
                     changed_at = seconds(&sample) - start;
                     let new = analyzer.push(changed_at, &changes);
@@ -314,6 +322,7 @@ pub fn record(
     let (frames, merged) = movie.context("the video was not started")?.finish(end)?;
     Ok(Recorded {
         analyzer,
+        pointer,
         started_at,
         seconds: end - start,
         scale: first.scale,

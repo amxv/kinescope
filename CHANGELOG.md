@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-25)
 
 - **Rows and buttons that light up as the pointer passes are no longer reported as flickers.** They are listed on their own, as `hovers` in the timeline. Because a flicker could look the same, `kine assert --no-flicker` ends with status 4 for them.
 - **Scrolling quickly through text no longer looks like flickers.** kine now recognizes what scrolled up or down, where it reported the gaps between lines that rushed past.

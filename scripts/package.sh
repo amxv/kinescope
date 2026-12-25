@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the release archives on the Linux sandbox: one for each system, with a checksum.
+# Builds the release archives on Linux: one for each system, with a checksum.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,4 +22,5 @@ cargo build --locked --release
 pack x86_64-unknown-linux-gnu target/release/kine
 scripts/build-macos.sh aarch64-apple-darwin
 pack aarch64-apple-darwin target/aarch64-apple-darwin/release/kine
+git rev-parse HEAD >dist/commit
 cat dist/*.sha256

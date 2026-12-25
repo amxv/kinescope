@@ -4,6 +4,7 @@
 
 - **Rows and buttons that light up as the pointer passes are no longer reported as flickers.** They are listed on their own, as `hovers` in the timeline. Because a flicker could look the same, `kine assert --no-flicker` ends with status 4 for them.
 - **Scrolling quickly through text no longer looks like flickers.** kine now recognizes what scrolled up or down, where it reported the gaps between lines that rushed past.
+- **Typing no longer looks like flickers.** The caret that moves on with each letter is counted as an animation.
 - Differences of up to 4 of the 255 levels of a colour are ignored everywhere. The soft glow around some windows was reported as dozens of flickers that nobody could see.
 
 ## 0.3.2 (2026-12-24)

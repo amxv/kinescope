@@ -150,7 +150,7 @@ struct Candidate {
     end: f64,
     /// How different the screen looked meanwhile.
     strength: f32,
-    /// It is a gap between things that slid along its row or column.
+    /// It is a gap between things that slid along its row or column, or it went on itself.
     slid: bool,
 }
 
@@ -319,6 +319,24 @@ impl Analyzer {
             }
         }
         (moved, before)
+    }
+
+    /// Whether something else shows beside it in the same line now that it is gone, where nothing
+    /// changed since this frame, when it came. So the caret goes on while someone types.
+    fn went_on(&self, area: Rect, came: u32) -> bool {
+        let from = (area.x / TILE).saturating_sub(VICINITY);
+        let to = ((area.x + area.w).div_ceil(TILE) + VICINITY).min(self.columns);
+        let new = |t: usize| {
+            matches!(self.changed[t], Some(Return::New | Return::Late))
+                && self.past[t].back().is_some_and(|l| l.most > FAINT)
+                && self.past[t]
+                    .iter()
+                    .rev()
+                    .nth(1)
+                    .is_none_or(|l| l.frame < came)
+        };
+        (area.y / TILE..(area.y + area.h).div_ceil(TILE))
+            .any(|row| (from..to).any(|column| new(row * self.columns + column)))
     }
 
     /// Whether many other tiles in the same rows or columns, or on the whole screen, changed in
@@ -514,7 +532,8 @@ impl Analyzer {
         if group.iter().all(|&t| most(t).all(|m| m <= FAINT)) {
             return;
         }
-        let slid = group.len() <= SMALL && self.slides(area, first.0..=last);
+        let slid = group.len() <= SMALL
+            && (self.went_on(area, first.0) || self.slides(area, first.0..=last));
         self.candidates.push(Candidate {
             flicker: Flicker {
                 at: first.1,
@@ -903,6 +922,20 @@ mod tests {
         // A pale area, and a small dot.
         assert_eq!(flash(2.0, 5), 1);
         assert_eq!(flash(0.05, 60), 1);
+    }
+
+    #[test]
+    fn a_caret_that_goes_on_is_not_a_flicker() {
+        // The tips of a caret above and below the letters 51 and 53, which appear one by one.
+        let a = play(&[
+            (1.0, &[(41, 7), (61, 7)]),
+            (1.1, &[(41, 0), (51, 1), (61, 0), (43, 7), (63, 7)]),
+            (1.2, &[(43, 0), (53, 1), (63, 0), (45, 7), (65, 7)]),
+        ]);
+        assert!(a.flickers.is_empty(), "{:?}", a.flickers);
+        // The same marks without anything beside them.
+        let a = play(&[(1.0, &[(41, 7), (61, 7)]), (1.1, &[(41, 0), (61, 0)])]);
+        assert_eq!(a.flickers.len(), 2);
     }
 
     #[test]

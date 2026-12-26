@@ -20,7 +20,7 @@ pack() {
 cargo build --locked --release
 [[ "$(target/release/kine --version)" == "kine $version" ]]
 pack x86_64-unknown-linux-gnu target/release/kine
-scripts/build-macos.sh aarch64-apple-darwin
+scripts/build-macos.sh
 pack aarch64-apple-darwin target/aarch64-apple-darwin/release/kine
 git rev-parse HEAD >dist/commit
 cat dist/*.sha256

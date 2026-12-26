@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cross-compiles a macOS binary on Linux.
 #
-# usage: build-macos.sh [aarch64-apple-darwin|x86_64-apple-darwin] [CARGO ARGS...]
+# usage: build-macos.sh [CARGO ARGS...]
 #
 # Needs clang and llvm-ar, but nothing from Apple: a linker only has to know which
 # system library has which symbol, and macos-symbols.txt says that. clang links as it
@@ -9,10 +9,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-target="${1:-aarch64-apple-darwin}"
-shift || true
-arch="${target%%-*}"
-arch="${arch/aarch64/arm64}"
+target=aarch64-apple-darwin
+arch=arm64
 work="$PWD/target/macos"
 rm -rf "$work"
 mkdir -p "$work/bin"
@@ -21,7 +19,7 @@ python3 scripts/macos-stubs.py "$SDKROOT" "$arch"
 
 # Build scripts call clang and ar as they are on a Mac.
 printf '#!/bin/sh\nexec /usr/bin/clang -target "%s" -isysroot "%s" "$@"\n' \
-  "${target/aarch64/arm64}" "$SDKROOT" >"$work/bin/clang"
+  arm64-apple-darwin "$SDKROOT" >"$work/bin/clang"
 printf '#!/bin/sh\nexec llvm-ar "$@"\n' >"$work/bin/ar"
 chmod +x "$work/bin/clang" "$work/bin/ar"
 

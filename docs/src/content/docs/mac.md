@@ -38,6 +38,8 @@ kine record clip --system-audio --microphone
 
 Each gets a track of its own in the video, in the order that `audio` in the timeline names. macOS asks for the microphone the first time. kine starts to record once you have answered.
 
+An app that starts kine can [switch the microphone off and on](/docs/embedding#switch-the-microphone) while it records.
+
 ## Clicks
 
 If the app that runs kine may already watch input, the timeline also says when and where you clicked. kine never asks for that permission. It doesn't record what you type.

@@ -86,6 +86,7 @@ The screen on the home page (`docs/src/landing/`) is a real little app with a re
 - `src/canvas.rs`: the last picture, and which tiles of a new one differ from it.
 - `src/analyze.rs`: decides what happened. The only definition of an activity and of a flicker.
 - `src/scroll.rs`: finds what scrolled, by the same rows of pixels further up or down.
+- `src/microphone.rs`: the lines that switch the microphone, and which samples they silence. `src/macos/voice.rs` applies it to the Mac's sound.
 - `src/pointer.rs`: when the pointer moved, and so what can be a mere reaction to it.
 - `src/update.rs`: `upgrade` and `auto-update`. `docs/public/install.sh` does the installing, for both the first time and an upgrade. The site serves it, and every release carries its own copy.
 - `src/picture.rs`: PNG files and contact sheets.
@@ -100,11 +101,12 @@ The screen on the home page (`docs/src/landing/`) is a real little app with a re
 - A quiet screen costs next to nothing. Wait for the system to report a change and never poll the picture. Only the pointer's place on a Mac is asked for all the time.
 - `ready` is printed once the first frame is in. What happens after it is in the clip.
 - `clip-format.md` in the docs describes every field. Raise `version` in the timeline only when a field goes away or changes its meaning.
-- steno reads `timeline.json`, the `ready` and `complete` events and the arguments in its `ScreenRecorder.swift`. Change them together.
+- steno reads `timeline.json`, the `ready` and `complete` events and the arguments in its `ScreenRecorder.swift`, and writes the lines for `--control`. Change them together.
 - A kine inside an app records only when that app started it. macOS lends an app's screen recording permission to every program in its bundle, so without `guard.rs` any program could record through steno.
 - kine never triggers a permission prompt except the one for screen recording, and the microphone's when asked to record it.
 - With `--browser`, kine only watches: it never changes the page, and scripts on it can't see kine. It connects only to the address it was given. Otherwise only `src/update.rs` uses the network, through curl, and only when the user asks for it. A kine inside an app never replaces itself.
 - Never pass silently. What kine can't see goes into `unclear` or `ended_early`, and ends an assertion with status 4.
+- Nothing said while the microphone is off may reach a file, however the recording ends. In doubt, `microphone.rs` decides for silence, and `microphone_off` tells what is silent in the video, not what was asked for.
 - The recorder must not wait for slow work. Stills are compressed on another thread.
 
 ## Changing flicker detection

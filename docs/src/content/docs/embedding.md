@@ -29,6 +29,24 @@ If something goes wrong, kine writes the reason to stderr, exits with status 1 a
 
 Send SIGINT or SIGTERM and wait for `complete`. With `--stop-with-parent`, kine also finishes the clip when your app ends or crashes.
 
+## Switch the microphone
+
+With `--control`, kine reads lines from stdin while it records with `--microphone`:
+
+```text
+microphone off 812345.250
+microphone on 812349.875
+```
+
+The number is the moment of the click in seconds on the Mac's host clock, which `CMClockGetTime(CMClockGetHostTimeClock())` and `ProcessInfo.systemUptime` tell. End each line with a line break and send it at once.
+
+- **While it is off, the track is silent.** It doesn't stop, so sound and picture stay together. The cut is at the exact moment, not at the one when the line arrived. The sound of the computer goes on.
+- **Nothing said while it is off gets into a file,** also when the recording ends before it is on again. kine encodes sound 0.1 seconds late, so that a line still counts for sound from before it arrived. A line that comes later than that can't undo what is already in the video. It counts from the first sound that still waits.
+- **The timeline says when it was off**, as [`microphone_off`](/docs/clip-format#timelinejson). These are the times that are silent in the video, also if a line came too late.
+- An `off` that lies in the future counts from now. Lines that kine doesn't know are ignored. It says both on stderr.
+
+The end of stdin changes nothing: the recording goes on, and a microphone that is off stays off. `--control` without `--microphone` does nothing.
+
 ## Go along to another display
 
 On a Mac, `--follow` records whichever display the pointer is on. [`displays`](/docs/clip-format#timelinejson) in the timeline says which one the video shows from when on, and where in the picture it is.

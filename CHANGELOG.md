@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (2026-12-26)
+
+- **Switch the microphone off and on while recording.** With `kine record --control`, an app that starts kine writes `microphone off SECONDS` and `microphone on SECONDS` to its stdin, with the moment of the click on the Mac's host clock. While it is off the track is silent, cut at exactly that moment, and nothing said then gets into a file, however the recording ends. Sound and picture stay together.
+- The timeline lists when it was off as `microphone_off`, and `kine show` says so.
+- With `--control`, sound of the microphone that a busy Mac skips becomes silence. Before, all that followed came too early.
+
 ## 0.4.0 (2026-12-25)
 
 - **Rows and buttons that light up as the pointer passes are no longer reported as flickers.** They are listed on their own, as `hovers` in the timeline. Because a flicker could look the same, `kine assert --no-flicker` ends with status 4 for them.

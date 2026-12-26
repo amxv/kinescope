@@ -12,7 +12,7 @@ compatibility: Needs the kine command on macOS 15 or later with Apple silicon, o
 ## Respect the person
 
 - A clip holds everything on the display. On someone's own computer, record it only when they asked for it, and as briefly as the task allows. Prefer a page in a hidden browser, or a virtual display.
-- Add `--microphone` or `--system-audio` only if the user asked for sound.
+- Add `--microphone` or `--system-audio` only if the user asked for sound. Where `kine show` says `the microphone was off`, the person switched it off on purpose: silence there is no fault.
 - Look at pictures only as far as the task needs, and delete clips that nobody needs any more. kine never does.
 
 ## Check a web page

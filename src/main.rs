@@ -2,6 +2,8 @@ mod analyze;
 mod browser;
 mod canvas;
 mod clip;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod microphone;
 mod picture;
 mod pointer;
 mod scroll;
@@ -99,6 +101,10 @@ struct Record {
     /// Also record the microphone.
     #[arg(long)]
     microphone: bool,
+    /// Read lines on stdin that switch the microphone: `microphone off SECONDS` or `microphone on SECONDS`,
+    /// with the moment on the Mac's host clock. While it is off, its track is silent.
+    #[arg(long)]
+    control: bool,
     /// Stop after this many seconds. Without it, stop with Ctrl-C.
     #[arg(long)]
     seconds: Option<f64>,
@@ -220,6 +226,10 @@ fn record(args: Record) -> Result<()> {
     if args.stop_with_parent {
         system::stop_with_parent(trigger.try_clone()?);
     }
+    let switch = args.control.then(Arc::<microphone::Switch>::default);
+    if let Some(switch) = &switch {
+        switch.listen();
+    }
     let audio = [
         (args.system_audio, Audio::System),
         (args.microphone, Audio::Microphone),
@@ -233,6 +243,7 @@ fn record(args: Record) -> Result<()> {
         max_stills: 200,
         exclude: args.exclude,
         audio: audio.into_iter().filter(|a| a.0).map(|a| a.1).collect(),
+        switch,
         busy: None,
     };
     let target = args.browser.map(|browser| browser::Target {
@@ -333,6 +344,7 @@ fn film(
         merged_frames: recorded.filmed.merged,
         video_bytes: std::fs::metadata(folder.join("video.mp4"))?.len(),
         audio: options.audio,
+        microphone_off: recorded.microphone_off,
         cpu_seconds: cpu_seconds(),
         activities: found.activities,
         flickers,
@@ -452,6 +464,7 @@ fn try_once(
         max_stills: 200,
         exclude: None,
         audio: vec![],
+        switch: None,
         busy: Some(done.clone()),
     };
     let target = args.browser.clone().map(|browser| browser::Target {
@@ -602,6 +615,12 @@ fn print(clip: &Path, t: &Timeline) -> Result<()> {
         if ran.end <= t.seconds {
             lines.push((ran.end, "the command was done".into()));
         }
+    }
+    for o in &t.microphone_off {
+        lines.push((
+            o.start,
+            format!("the microphone was off for {:.2}s", o.end - o.start),
+        ));
     }
     for d in t.displays.iter().skip(1) {
         lines.push((

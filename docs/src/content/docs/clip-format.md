@@ -31,6 +31,7 @@ Times are seconds from the start of the video. Places are pixels of the video, f
 | `merged_frames` | Changes that share a frame with the next one because encoding fell behind |
 | `video_bytes` | Size of the video |
 | `audio` | The audio tracks in order: `system`, `microphone` |
+| `microphone_off` | When the microphone was [switched off](/docs/embedding#switch-the-microphone): `start` and `end` of each time. Its track is silent there. Left out if it never was. |
 | `cpu_seconds` | Processor time of the recorder |
 | `activities` | Stretches in which the screen kept changing, separated by 0.3 quiet seconds: `start`, `end`, `frames` and `area` |
 | `flickers` | What changed and returned to what it was within 150 ms: `at`, `seconds` and `area` |

@@ -7,7 +7,7 @@ category: Reference
 
 ## What a clip holds
 
-Everything that is on the display while you record. That includes messages, notifications and whatever else is open, not only the app you mean to show. With `--microphone` or `--system-audio` it also holds what you and others say.
+Everything that is on the display while you record. That includes messages, notifications and whatever else is open, not only the app you mean to show. With `--microphone` or `--system-audio` it also holds what you and others say. While an app has [switched the microphone off](/docs/embedding#switch-the-microphone), its track is silent, and what was said then is in no file. With `--system-audio`, what the computer plays is still recorded.
 
 If you [record a page](/docs/browsers), only that page is in the clip, but also its text and the addresses it went to, in full.
 

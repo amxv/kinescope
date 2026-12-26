@@ -1,5 +1,6 @@
 //! timeline.json, the contract between recorders and whoever reads a clip.
 use crate::analyze::{Activity, Flicker, Rect, Unclear};
+use crate::microphone::Switch;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -25,6 +26,9 @@ pub struct Timeline {
     pub video_bytes: u64,
     /// The audio tracks of the video, in order.
     pub audio: Vec<Audio>,
+    /// When the microphone was switched off. Its track is silent there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub microphone_off: Vec<Span>,
     /// Processor time the recorder used.
     pub cpu_seconds: f64,
     pub activities: Vec<Activity>,
@@ -58,6 +62,12 @@ pub struct Timeline {
 pub struct Ran {
     pub start: f64,
     /// When it was done. It may have gone on after the recording.
+    pub end: f64,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub struct Span {
+    pub start: f64,
     pub end: f64,
 }
 
@@ -197,6 +207,9 @@ pub struct Options {
     pub max_fps: Option<f64>,
     pub max_stills: usize,
     pub audio: Vec<Audio>,
+    /// Says when the microphone is off, if that can change while recording.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub switch: Option<Arc<Switch>>,
     /// A process whose windows are left out of the picture.
     pub exclude: Option<i32>,
     /// Filled when the command that the recording is about is done. Before that, `until_still`
@@ -233,6 +246,7 @@ pub struct Recorded {
     pub pointer: crate::pointer::Pointer,
     pub clicks: Vec<Click>,
     pub visits: Vec<Visit>,
+    pub microphone_off: Vec<Span>,
     pub ended_early: Option<String>,
 }
 

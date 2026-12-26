@@ -6,10 +6,11 @@ mod guard;
 mod mouse;
 mod movie;
 mod stream;
+mod voice;
 
 use crate::analyze::{Rect, SETTLE_SECONDS};
 use crate::canvas::{Canvas, Pixels, merge};
-use crate::clip::{Click, Filmed, Options, Recorded, Shown, unix_time};
+use crate::clip::{Audio, Click, Filmed, Options, Recorded, Shown, unix_time};
 use crate::pointer::Pointer;
 use anyhow::{Context, Result, anyhow, bail};
 use objc2_core_foundation::{CGPoint, CGRect};
@@ -100,6 +101,9 @@ pub fn record(
     // Stills are compressed beside the recording, which must keep up with the screen.
     let saving = film::Stills::start(folder, width, height);
 
+    let recorded_voice = options.audio.contains(&Audio::Microphone);
+    let switch = options.switch.as_ref().filter(|_| recorded_voice);
+    let mut voice = switch.map(|s| voice::Voice::new(s.clone()));
     let mut state = None;
     let mut started = Instant::now();
     let mut start = 0.0;
@@ -120,7 +124,7 @@ pub fn record(
     let mut follow = options.follow;
     let mut changes = vec![];
     let settle = Duration::from_secs_f64(SETTLE_SECONDS);
-    let failure = loop {
+    let mut failure = loop {
         let now = Instant::now();
         if state.is_none() && now >= started + Duration::from_secs(10) {
             break Some("the screen sent no picture for 10 seconds".into());
@@ -216,9 +220,19 @@ pub fn record(
                 }
             }
             Message::Audio(kind, sample) => {
-                if let Some(movie) = &mut movie
-                    && seconds(&sample) >= start
+                let Some(movie) = movie.as_ref().filter(|_| seconds(&sample) >= start) else {
+                    continue;
+                };
+                if let Some(voice) = &mut voice
+                    && kind == Audio::Microphone
                 {
+                    let passed = voice
+                        .push(sample)
+                        .and_then(|()| voice.pass(host_now(), movie));
+                    if let Err(why) = passed {
+                        break Some(why.to_string());
+                    }
+                } else {
                     movie.push_audio(kind, &sample);
                 }
             }
@@ -317,6 +331,11 @@ pub fn record(
     stream.stop();
     clicks_from.stop();
     pointer_from.stop();
+    if let (Some(voice), Some(movie)) = (voice, &movie)
+        && let Err(why) = voice.finish(end, movie)
+    {
+        failure.get_or_insert(why.to_string());
+    }
     let stills = saving.finish()?;
     let Some((_, analyzer)) = state else {
         bail!(
@@ -344,6 +363,7 @@ pub fn record(
         },
         clicks,
         visits: vec![],
+        microphone_off: switch.map_or(vec![], |s| s.spans(start, end)),
         ended_early: failure,
     })
 }

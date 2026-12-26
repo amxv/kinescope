@@ -28,6 +28,7 @@ Records a display, or a page in a browser, into the folder `CLIP`, which must no
 | `--stop-with-parent` | Stop when the program that started kine ends. |
 | `--system-audio` | Mac only: also record what the computer plays. |
 | `--microphone` | Mac only: also record the microphone. |
+| `--control` | Read lines on stdin that switch the microphone off and on. See [Put kine in your own app](/docs/embedding#switch-the-microphone). |
 | `--exclude PID` | Mac only: leave out the windows of this process. |
 
 Fewer frames per second save work, but a flicker shorter than the time between two frames can be missed.
@@ -73,6 +74,7 @@ Prints what happened, in the order of time:
 | `looked pressed for 60 ms, button "Save"` | A button on a page showed its pressed look during a click. That is not a flicker. |
 | `showed for 50 ms while the pointer moved, 528x32 at 64,320` | Probably something that lit up as the pointer passed. kine [can't tell](/docs/flickers#when-kine-cant-tell) it from a flicker. |
 | `moved for 2.10s, which can hide a flicker, 1280x720 at 0,0` | So much moved here that a flicker could have gone unseen |
+| `the microphone was off for 4.70s` | It was [switched off](/docs/embedding#switch-the-microphone) from here on, and its track is silent |
 | `the command started`, `the command was done` | The command that `kine check` ran |
 | `settled, stills/000.873.png` | The screen was quiet, and this is what it showed |
 | `shows display 1 from here on, 1728x1080 at 96,0` | The recording went along to another display, which fills this part of the video |

@@ -145,10 +145,18 @@ impl Movie {
         self.pending.is_some()
     }
 
-    pub fn push_audio(&mut self, kind: Audio, sample: &Sample) {
-        if let Some((_, input)) = self.audio.iter().find(|(k, _)| *k == kind)
-            && unsafe { input.isReadyForMoreMediaData() }
-        {
+    fn ready(&self, kind: Audio) -> Option<&AVAssetWriterInput> {
+        let (_, input) = self.audio.iter().find(|(k, _)| *k == kind)?;
+        unsafe { input.isReadyForMoreMediaData() }.then_some(input)
+    }
+
+    /// Whether the encoder has room for this kind of sound.
+    pub fn takes(&self, kind: Audio) -> bool {
+        self.ready(kind).is_some()
+    }
+
+    pub fn push_audio(&self, kind: Audio, sample: &Sample) {
+        if let Some(input) = self.ready(kind) {
             unsafe { input.appendSampleBuffer(&sample.0) };
         }
     }

@@ -611,6 +611,7 @@ impl Recording<'_> {
             scale: self.scale,
             displays: vec![],
             visits: self.visits,
+            microphone_off: vec![],
             ended_early,
             width: canvas.width,
             height: canvas.height,

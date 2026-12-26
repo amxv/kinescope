@@ -131,6 +131,7 @@ pub fn record(
         filmed,
         clicks: vec![],
         visits: vec![],
+        microphone_off: vec![],
         ended_early: None,
     })
 }

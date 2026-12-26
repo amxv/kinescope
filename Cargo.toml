@@ -1,6 +1,6 @@
 [package]
 name = "kinescope"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.100.1"
 description = "A screen recorder for coding agents: what changed, when, where, and what flickered"
@@ -52,3 +52,6 @@ objc2-core-media = "0.3.2"
 objc2-core-video = "0.3.2"
 objc2-foundation = "0.3.2"
 objc2-screen-capture-kit = "0.3.2"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-core-audio-types = "0.3.2"
